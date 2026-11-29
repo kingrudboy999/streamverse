@@ -56,10 +56,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             children: [
               Icon(Icons.download_for_offline, color: kMuted, size: 48),
               SizedBox(height: 14),
-              Text('Managed downloads & offline playback live in the StreamVerse Android app.',
+              Text('Tap Download on any playable title — files save through your '
+                  'device\'s browser / downloader.',
                   textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 14)),
               SizedBox(height: 8),
-              Text('On the web, the Download buttons save files straight through your browser.',
+              Text('A built-in queue with pause/resume is planned for the Android '
+                  'app after on-device testing.',
                   textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 12.5)),
             ],
           ),

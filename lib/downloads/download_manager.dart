@@ -1,20 +1,22 @@
 import 'download_task.dart';
-// Web gets the no-op stub; mobile/desktop (dart:io) gets the real impl.
-import 'manager_stub.dart' if (dart.library.io) 'manager_io.dart' as impl;
 
-/// Facade over the platform download implementation. Shared UI code uses only
-/// this (never imports dart:io or flutter_downloader), so the web build is safe.
+/// Download manager facade.
+///
+/// In-app managed downloads (queue/pause/resume) are currently disabled because
+/// the native background-download plugin requires on-device validation. Until
+/// that's verified, downloads happen through the device browser / system
+/// downloader (see startDownload), which works on both web and Android.
 class DownloadManager {
   DownloadManager._();
   static final DownloadManager instance = DownloadManager._();
 
-  bool get isSupported => impl.supported;
-  Future<void> init() => impl.init();
-  Future<bool> enqueue(String url, String fileName) => impl.enqueue(url, fileName);
-  Future<List<DownloadTask>> tasks() => impl.tasks();
-  Future<void> pause(String id) => impl.pause(id);
-  Future<String?> resume(String id) => impl.resume(id);
-  Future<void> cancel(String id) => impl.cancel(id);
-  Future<void> remove(String id) => impl.remove(id);
-  Future<void> open(String id) => impl.open(id);
+  bool get isSupported => false;
+  Future<void> init() async {}
+  Future<bool> enqueue(String url, String fileName) async => false;
+  Future<List<DownloadTask>> tasks() async => const [];
+  Future<void> pause(String id) async {}
+  Future<String?> resume(String id) async => null;
+  Future<void> cancel(String id) async {}
+  Future<void> remove(String id) async {}
+  Future<void> open(String id) async {}
 }
