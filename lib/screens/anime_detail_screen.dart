@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../jikan.dart';
 import '../personalization.dart';
 import '../theme.dart';
+import '../widgets/episode_sources.dart';
 import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
 
@@ -91,21 +92,36 @@ class AnimeDetailScreen extends StatelessWidget {
                     Wrap(spacing: 8, runSpacing: 6, children: anime.genres.map(_genre).toList()),
                   ],
                   const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: kAccent, padding: const EdgeInsets.symmetric(vertical: 14)),
-                      onPressed: () => launchUrl(
-                        Uri.parse('https://www.justwatch.com/us/search?q=${Uri.encodeQueryComponent(anime.title)}'),
-                        webOnlyWindowName: '_blank',
-                        mode: LaunchMode.externalApplication,
+                  Row(children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                            backgroundColor: kAccent,
+                            padding: const EdgeInsets.symmetric(vertical: 14)),
+                        onPressed: () => showTitleSources(context, anime.title,
+                            year: int.tryParse(anime.year ?? ''), image: anime.imageUrl),
+                        icon: const Icon(Icons.search),
+                        label: const Text('Find Playable Sources',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
                       ),
-                      icon: const Icon(Icons.travel_explore),
-                      label: const Text('Where to watch (legal)',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                            backgroundColor: kSurfaceAlt,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14)),
+                        onPressed: () => launchUrl(
+                          Uri.parse('https://www.justwatch.com/us/search?q=${Uri.encodeQueryComponent(anime.title)}'),
+                          webOnlyWindowName: '_blank',
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(Icons.travel_explore, size: 18),
+                        label: const Text('Where to watch'),
+                      ),
+                    ),
+                  ]),
                   if (anime.synopsis != null) ...[
                     const SizedBox(height: 18),
                     Text(anime.synopsis!,
@@ -116,7 +132,10 @@ class AnimeDetailScreen extends StatelessWidget {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(10)),
                     child: const Text(
-                      'Anime info from Jikan (MyAnimeList). Metadata only — no episodes are hosted here.',
+                      'Info from Jikan (MyAnimeList). "Find Playable Sources" checks free '
+                      'legal sources (Internet Archive, Wikimedia, your Library) — many '
+                      'classic/public-domain cartoons & anime are watchable there. Licensed '
+                      'anime isn\'t free, so use "Where to watch".',
                       style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.4),
                     ),
                   ),
