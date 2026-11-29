@@ -39,25 +39,61 @@ class TvmazeService {
         .toList();
   }
 
-  /// Top-rated shows from the first index page (sorted by rating).
-  Future<List<TvShow>> topRated() async {
-    final shows = await showsPage(0);
-    final rated = shows.where((s) => s.rating != null).toList()
-      ..sort((a, b) => b.rating!.compareTo(a.rating!));
-    return rated.take(40).toList();
+  Future<List<TvShow>> _safePage(int page) async {
+    try {
+      return await showsPage(page);
+    } catch (_) {
+      return const [];
+    }
   }
 
-  /// Shows airing on a given day (defaults to US / today).
+  Future<List> _safeList(String url) async {
+    try {
+      final d = await _getJson(url);
+      return d is List ? d : const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Highest-rated shows, sampled across several index pages and ranked by
+  /// TVmaze rating (so the row is genuinely good, not just the oldest shows).
+  Future<List<TvShow>> topRated() async {
+    final pages = await Future.wait([_safePage(0), _safePage(1), _safePage(2)]);
+    final all = <TvShow>[];
+    for (final p in pages) {
+      all.addAll(p);
+    }
+    final rated = all.where((s) => s.rating != null && s.rating! >= 7.5).toList()
+      ..sort((a, b) => b.rating!.compareTo(a.rating!));
+    final seen = <int>{};
+    final out = <TvShow>[];
+    for (final s in rated) {
+      if (seen.add(s.id)) out.add(s);
+      if (out.length >= 40) break;
+    }
+    return out.isEmpty ? all.take(40).toList() : out;
+  }
+
+  /// Shows airing on a given day — broadcast TV ([country]) *and* streaming/web
+  /// premieres (Netflix, Prime, etc.), merged and de-duplicated.
   Future<List<TvShow>> schedule({String country = 'US', String? date}) async {
     final d = date ?? DateTime.now().toIso8601String().substring(0, 10);
-    final data = await _getJson('$base/schedule?country=$country&date=$d');
+    final results = await Future.wait([
+      _safeList('$base/schedule?country=$country&date=$d'),
+      _safeList('$base/schedule/web?date=$d'),
+    ]);
     final seen = <int>{};
     final shows = <TvShow>[];
-    for (final item in (data as List)) {
-      final showJson = (item as Map<String, dynamic>)['show'];
-      if (showJson is Map<String, dynamic>) {
-        final s = TvShow.fromJson(showJson);
-        if (seen.add(s.id)) shows.add(s);
+    for (final list in results) {
+      for (final item in list) {
+        final m = item as Map<String, dynamic>;
+        final showJson =
+            m['show'] ?? (m['_embedded'] as Map<String, dynamic>?)?['show'];
+        if (showJson is Map<String, dynamic>) {
+          final s = TvShow.fromJson(showJson);
+          if (seen.add(s.id)) shows.add(s);
+        }
       }
     }
     return shows;
@@ -66,10 +102,14 @@ class TvmazeService {
   /// Full details for a show, with cast, crew, seasons and episodes in one call.
   Future<TvShowDetail> getDetail(int id) async {
     final data = await _getJson(
-            '$base/shows/$id?embed[]=cast&embed[]=crew&embed[]=seasons&embed[]=episodes')
+            '$base/shows/$id?embed[]=cast&embed[]=crew&embed[]=seasons&embed[]=episodes&embed[]=nextepisode')
         as Map<String, dynamic>;
     final show = TvShow.fromJson(data);
     final embedded = (data['_embedded'] as Map<String, dynamic>?) ?? const {};
+    final nextJson = embedded['nextepisode'];
+    final nextEpisode = nextJson is Map<String, dynamic>
+        ? TvEpisode.fromJson(nextJson)
+        : null;
 
     final cast = ((embedded['cast'] as List?) ?? const [])
         .map((e) => TvCast.fromJson(e as Map<String, dynamic>))
@@ -85,7 +125,12 @@ class TvmazeService {
         .toList();
 
     return TvShowDetail(
-        show: show, cast: cast, crew: crew, seasons: seasons, episodes: episodes);
+        show: show,
+        cast: cast,
+        crew: crew,
+        seasons: seasons,
+        episodes: episodes,
+        nextEpisode: nextEpisode);
   }
 }
 
@@ -258,6 +303,7 @@ class TvShowDetail {
   final List<TvCrew> crew;
   final List<TvSeason> seasons;
   final List<TvEpisode> episodes;
+  final TvEpisode? nextEpisode;
 
   const TvShowDetail({
     required this.show,
@@ -265,5 +311,6 @@ class TvShowDetail {
     this.crew = const [],
     required this.seasons,
     required this.episodes,
+    this.nextEpisode,
   });
 }

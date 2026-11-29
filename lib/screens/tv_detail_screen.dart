@@ -148,6 +148,10 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                         style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ),
+                if (detail.nextEpisode != null) ...[
+                  const SizedBox(height: 12),
+                  _nextEpisodeCard(detail.nextEpisode!),
+                ],
                 const SizedBox(height: 12),
                 _metadataNote(),
                 if (s.summary != null) ...[
@@ -186,6 +190,39 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _nextEpisodeCard(TvEpisode e) {
+    final when = e.airdate != null && e.airdate!.isNotEmpty ? e.airdate : 'TBA';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: kAccent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: kAccent.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.schedule, color: kAccent, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Next episode • $when',
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text('S${e.season}E${e.number} — ${e.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: kMuted, fontSize: 12.5)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
