@@ -13,6 +13,7 @@ import '../personalization.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
 import '../widgets/anime_widgets.dart';
+import '../widgets/category_shelf.dart';
 import '../widgets/cine_widgets.dart';
 import '../widgets/content_row.dart';
 import '../widgets/current_widgets.dart';
@@ -123,6 +124,8 @@ class HomeScreen extends StatelessWidget {
         children: [
           const HeroCarousel(),
           const SizedBox(height: 8),
+          // Auto-scrolling category strip — tap to see that category's movies.
+          const CategoryShelf(),
           const _ContinueRow(),
           const _WatchlistRow(),
           // Your own uploads lead the feed.
