@@ -8,6 +8,8 @@ import '../tvmaze.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/poster_card.dart';
 import '../widgets/tv_widgets.dart';
+import '../widgets/wiki_widgets.dart';
+import '../wikimedia.dart';
 
 /// Search across current/recent movies (iTunes) and the free downloadable
 /// public-domain library (Internet Archive).
@@ -22,11 +24,13 @@ class _SearchScreenState extends State<SearchScreen> {
   final _archive = ArchiveService();
   final _itunes = ItunesService();
   final _tv = TvmazeService();
+  final _wiki = WikimediaService();
   final _controller = TextEditingController();
 
   Future<List<CurrentMovie>>? _currentFuture;
   Future<List<TitleItem>>? _archiveFuture;
   Future<List<TvShow>>? _tvFuture;
+  Future<List<WikiVideo>>? _wikiFuture;
   String _lastQuery = '';
 
   @override
@@ -42,6 +46,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _lastQuery = query;
       _currentFuture = _itunes.search(query, limit: 40);
       _tvFuture = _tv.search(query);
+      _wikiFuture = _wiki.search(query, limit: 20);
       _archiveFuture =
           _archive.search('($query) AND mediatype:(movies)', rows: 40, sort: 'downloads desc');
     });
@@ -93,8 +98,38 @@ class _SearchScreenState extends State<SearchScreen> {
       children: [
         _currentSection(),
         _tvSection(),
+        _wikiSection(),
         _archiveSection(),
       ],
+    );
+  }
+
+  Widget _wikiSection() {
+    return FutureBuilder<List<WikiVideo>>(
+      future: _wikiFuture,
+      builder: (context, snapshot) {
+        final items = snapshot.data ?? const [];
+        if (snapshot.connectionState == ConnectionState.waiting || items.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header('Freely-Licensed Video — Wikimedia Commons (downloadable)'),
+            SizedBox(
+              height: 190,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) => WikiCard(video: items[i]),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        );
+      },
     );
   }
 

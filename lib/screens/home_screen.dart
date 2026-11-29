@@ -10,6 +10,8 @@ import '../widgets/content_row.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/library_row.dart';
 import '../widgets/tv_widgets.dart';
+import '../widgets/wiki_widgets.dart';
+import '../wikimedia.dart';
 import 'admin_screen.dart';
 import 'search_screen.dart';
 import 'tv_browse_screen.dart';
@@ -25,6 +27,7 @@ class HomeScreen extends StatelessWidget {
     final itunes = ItunesService();
     final library = LibraryService();
     final tv = TvmazeService();
+    final wiki = WikimediaService();
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -94,6 +97,11 @@ class HomeScreen extends StatelessWidget {
               sort: category.sort,
               service: archive,
             ),
+          WikiRow(
+            title: 'Freely-Licensed Films (Wikimedia Commons)',
+            query: 'feature film',
+            service: wiki,
+          ),
           const _Footer(),
         ],
       ),
@@ -172,9 +180,9 @@ class _Footer extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, 20, 16, 40),
       child: Text(
         'Current movies via Apple iTunes (trailers + where to watch). Free, '
-        'downloadable titles from the Internet Archive (public-domain / openly '
-        'licensed). TV show data & images from TVmaze.com, licensed under CC BY-SA. '
-        'StreamVerse hosts no copyrighted media.',
+        'downloadable titles from the Internet Archive and Wikimedia Commons '
+        '(public-domain / openly licensed, with attribution). TV data & images from '
+        'TVmaze.com (CC BY-SA). StreamVerse hosts no copyrighted media.',
         style: TextStyle(color: kMuted, fontSize: 12, height: 1.4),
       ),
     );
