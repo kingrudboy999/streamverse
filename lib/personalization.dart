@@ -97,4 +97,106 @@ class PersonalizationService {
         .map((r) => MediaRef.fromRow(r as Map<String, dynamic>))
         .toList();
   }
+
+  // ---- Playback progress / Continue Watching ----
+
+  Future<void> saveProgress({
+    required String refId,
+    String? kind,
+    String? title,
+    String? posterUrl,
+    required String playUrl,
+    String? downloadUrl,
+    required int position,
+    required int duration,
+  }) async {
+    final uid = _uid;
+    if (uid == null || position < 3) return;
+    try {
+      await _sb.from('playback_progress').upsert({
+        'user_id': uid,
+        'ref_id': refId,
+        'kind': kind,
+        'title': title,
+        'poster_url': posterUrl,
+        'play_url': playUrl,
+        'download_url': downloadUrl,
+        'position_seconds': position,
+        'duration_seconds': duration,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'user_id,ref_id');
+    } catch (_) {}
+  }
+
+  Future<int?> progressSeconds(String refId) async {
+    final uid = _uid;
+    if (uid == null) return null;
+    final row = await _sb
+        .from('playback_progress')
+        .select('position_seconds,duration_seconds')
+        .eq('user_id', uid)
+        .eq('ref_id', refId)
+        .maybeSingle();
+    if (row == null) return null;
+    final pos = (row['position_seconds'] as num?)?.toInt() ?? 0;
+    final dur = (row['duration_seconds'] as num?)?.toInt() ?? 0;
+    if (dur > 0 && pos > dur - 20) return null; // basically finished
+    return pos > 5 ? pos : null;
+  }
+
+  Future<List<ContinueItem>> continueWatching() async {
+    final uid = _uid;
+    if (uid == null) return const [];
+    final rows = await _sb
+        .from('playback_progress')
+        .select()
+        .eq('user_id', uid)
+        .order('updated_at', ascending: false)
+        .limit(20);
+    return (rows as List)
+        .map((r) => ContinueItem.fromRow(r as Map<String, dynamic>))
+        .where((c) => c.position > 5 && (c.duration == 0 || c.position < c.duration - 20))
+        .toList();
+  }
+
+  Future<void> clearProgress(String refId) async {
+    final uid = _uid;
+    if (uid == null) return;
+    await _sb.from('playback_progress').delete().eq('user_id', uid).eq('ref_id', refId);
+  }
+}
+
+class ContinueItem {
+  final String refId;
+  final String? kind;
+  final String title;
+  final String? posterUrl;
+  final String playUrl;
+  final String? downloadUrl;
+  final int position;
+  final int duration;
+
+  const ContinueItem({
+    required this.refId,
+    required this.title,
+    required this.playUrl,
+    this.kind,
+    this.posterUrl,
+    this.downloadUrl,
+    this.position = 0,
+    this.duration = 0,
+  });
+
+  double get fraction => duration > 0 ? (position / duration).clamp(0.0, 1.0) : 0.0;
+
+  factory ContinueItem.fromRow(Map<String, dynamic> r) => ContinueItem(
+        refId: r['ref_id'].toString(),
+        kind: r['kind']?.toString(),
+        title: (r['title'] ?? 'Untitled').toString(),
+        posterUrl: r['poster_url']?.toString(),
+        playUrl: (r['play_url'] ?? '').toString(),
+        downloadUrl: r['download_url']?.toString(),
+        position: (r['position_seconds'] as num?)?.toInt() ?? 0,
+        duration: (r['duration_seconds'] as num?)?.toInt() ?? 0,
+      );
 }

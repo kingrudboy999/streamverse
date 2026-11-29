@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:cached_network_image/cached_network_image.dart';
+
 import '../personalization.dart';
 import '../theme.dart';
 import '../widgets/personalization_widgets.dart';
+import 'player_screen.dart';
 
 /// Account + personal lists (Watchlist, Favourites). Signs the user in if needed.
 class MyStuffScreen extends StatefulWidget {
@@ -46,7 +49,7 @@ class _MyStuffScreenState extends State<MyStuffScreen> {
   Widget build(BuildContext context) {
     if (!_svc.isSignedIn) return _authScaffold();
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: kBackground,
@@ -60,10 +63,12 @@ class _MyStuffScreenState extends State<MyStuffScreen> {
           ],
           bottom: const TabBar(
             indicatorColor: kAccent,
-            tabs: [Tab(text: 'Watchlist'), Tab(text: 'Favourites')],
+            isScrollable: true,
+            tabs: [Tab(text: 'Continue'), Tab(text: 'Watchlist'), Tab(text: 'Favourites')],
           ),
         ),
         body: TabBarView(children: [
+          _continueList(),
           _list(kWatchlist, 'Your watchlist is empty. Tap the 🔖 on any title to add it.'),
           _list(kFavorite, 'No favourites yet. Tap the ❤ on any title to add it.'),
         ]),
@@ -97,6 +102,84 @@ class _MyStuffScreenState extends State<MyStuffScreen> {
           ),
           itemCount: items.length,
           itemBuilder: (_, i) => MediaRefCard(ref: items[i], width: double.infinity),
+        );
+      },
+    );
+  }
+
+  Widget _continueList() {
+    return FutureBuilder<List<ContinueItem>>(
+      future: _svc.continueWatching(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final items = snapshot.data ?? const [];
+        if (items.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: Text('Nothing in progress. Start watching something and it shows up here.',
+                  textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+            ),
+          );
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          itemBuilder: (_, i) {
+            final c = items[i];
+            return InkWell(
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => PlayerScreen(
+                  url: c.playUrl,
+                  title: c.title,
+                  downloadLink: c.downloadUrl,
+                  track: true,
+                  trackKind: c.kind,
+                  trackPoster: c.posterUrl,
+                ),
+              )),
+              child: Container(
+                decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(10)),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
+                          child: SizedBox(
+                            width: 80, height: 70,
+                            child: c.posterUrl != null && c.posterUrl!.isNotEmpty
+                                ? CachedNetworkImage(imageUrl: c.posterUrl!, fit: BoxFit.cover,
+                                    errorWidget: (_, __, ___) => Container(color: kSurfaceAlt))
+                                : Container(color: kSurfaceAlt),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(c.title,
+                              maxLines: 2, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Icon(Icons.play_circle_fill, color: kAccent),
+                        ),
+                      ],
+                    ),
+                    LinearProgressIndicator(
+                      value: c.fraction,
+                      minHeight: 3,
+                      backgroundColor: kSurfaceAlt,
+                      valueColor: const AlwaysStoppedAnimation(kAccent),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );

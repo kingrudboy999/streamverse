@@ -146,7 +146,14 @@ class _SourcesSheet extends StatelessWidget {
                     backgroundColor: Colors.white, foregroundColor: Colors.black,
                     padding: const EdgeInsets.symmetric(vertical: 10)),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => PlayerScreen(url: s.playUrl, title: playTitle, downloadLink: s.downloadUrl),
+                  builder: (_) => PlayerScreen(
+                    url: s.playUrl,
+                    title: playTitle,
+                    downloadLink: s.downloadUrl,
+                    track: true,
+                    trackKind: 'episode',
+                    trackPoster: image,
+                  ),
                 )),
                 icon: const Icon(Icons.play_arrow, size: 20),
                 label: const Text('Watch Now', style: TextStyle(fontWeight: FontWeight.w700)),

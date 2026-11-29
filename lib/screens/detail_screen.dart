@@ -35,13 +35,16 @@ class _DetailScreenState extends State<DetailScreen> {
     _future = _service.getDetail(widget.identifier);
   }
 
-  void _play(VideoFile file, String title) {
+  void _play(VideoFile file, String title, {String? poster}) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerScreen(
           url: file.url,
           title: title,
           downloadLink: file.downloadUrl,
+          track: true,
+          trackKind: 'archive',
+          trackPoster: poster,
         ),
       ),
     );
@@ -200,7 +203,7 @@ class _DetailScreenState extends State<DetailScreen> {
               foregroundColor: Colors.black,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: () => _play(first, detail.title),
+            onPressed: () => _play(first, detail.title, poster: detail.backdropUrl),
             icon: const Icon(Icons.play_arrow),
             label: Text(
               detail.videos.length > 1 ? 'Play First' : 'Play',
@@ -298,7 +301,7 @@ class _DetailScreenState extends State<DetailScreen> {
         borderRadius: BorderRadius.circular(10),
       ),
       child: ListTile(
-        onTap: () => _play(file, '${detail.title} — ${file.label}'),
+        onTap: () => _play(file, '${detail.title} — ${file.label}', poster: detail.backdropUrl),
         leading: ClipRRect(
           borderRadius: BorderRadius.circular(6),
           child: SizedBox(

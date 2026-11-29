@@ -16,6 +16,7 @@ import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
 import 'my_stuff_screen.dart';
+import 'player_screen.dart';
 import 'providers_screen.dart';
 import 'search_screen.dart';
 import 'tv_browse_screen.dart';
@@ -93,6 +94,7 @@ class HomeScreen extends StatelessWidget {
         padding: EdgeInsets.zero,
         children: [
           const SizedBox(height: 4),
+          const _ContinueRow(),
           const _WatchlistRow(),
           // ---- AVAILABLE NOW: verified playable + downloadable sources ----
           const _SectionHeader(
@@ -170,6 +172,128 @@ class _SectionHeader extends StatelessWidget {
           Text(subtitle, style: const TextStyle(color: kMuted, fontSize: 12.5)),
         ],
       ),
+    );
+  }
+}
+
+class _ContinueRow extends StatefulWidget {
+  const _ContinueRow();
+
+  @override
+  State<_ContinueRow> createState() => _ContinueRowState();
+}
+
+class _ContinueRowState extends State<_ContinueRow> {
+  final _svc = PersonalizationService();
+  late Future<List<ContinueItem>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<List<ContinueItem>> _load() async {
+    if (!_svc.isSignedIn) return const [];
+    try {
+      return await _svc.continueWatching();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  void _resume(ContinueItem c) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PlayerScreen(
+        url: c.playUrl,
+        title: c.title,
+        downloadLink: c.downloadUrl,
+        track: true,
+        trackKind: c.kind,
+        trackPoster: c.posterUrl,
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<ContinueItem>>(
+      future: _future,
+      builder: (context, snapshot) {
+        final items = snapshot.data ?? const [];
+        if (items.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Row(children: [
+                Icon(Icons.history, color: kAccent, size: 22),
+                SizedBox(width: 8),
+                Text('Continue Watching',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+              ]),
+            ),
+            SizedBox(
+              height: 234,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) {
+                  final c = items[i];
+                  return GestureDetector(
+                    onTap: () => _resume(c),
+                    child: SizedBox(
+                      width: 132,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Stack(
+                              children: [
+                                AspectRatio(
+                                  aspectRatio: 2 / 3,
+                                  child: c.posterUrl != null && c.posterUrl!.isNotEmpty
+                                      ? Image.network(c.posterUrl!, fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => Container(color: kSurfaceAlt))
+                                      : Container(color: kSurfaceAlt),
+                                ),
+                                Positioned(
+                                  left: 0, right: 0, bottom: 0,
+                                  child: LinearProgressIndicator(
+                                    value: c.fraction,
+                                    minHeight: 4,
+                                    backgroundColor: Colors.black54,
+                                    valueColor: const AlwaysStoppedAnimation(kAccent),
+                                  ),
+                                ),
+                                const Positioned.fill(
+                                  child: Center(
+                                    child: Icon(Icons.play_circle_fill, color: Colors.white70, size: 34),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(c.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5, height: 1.2, color: Colors.white)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        );
+      },
     );
   }
 }

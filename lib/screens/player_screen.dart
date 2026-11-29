@@ -1,20 +1,29 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
+import '../personalization.dart';
 import '../theme.dart';
 
-/// Full-screen video player with scrubbing, play/pause and a download action.
+/// Full-screen video player with scrubbing, play/pause, download, and
+/// Continue-Watching progress (saves position + auto-resumes when signed in).
 class PlayerScreen extends StatefulWidget {
   final String url;
   final String title;
   final String? downloadLink;
+  final bool track; // save/restore progress for Continue Watching
+  final String? trackKind;
+  final String? trackPoster;
 
   const PlayerScreen({
     super.key,
     required this.url,
     required this.title,
     this.downloadLink,
+    this.track = false,
+    this.trackKind,
+    this.trackPoster,
   });
 
   @override
@@ -23,18 +32,32 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final VideoPlayerController _controller;
+  final _personal = PersonalizationService();
   bool _ready = false;
   bool _controlsVisible = true;
   String? _error;
+  Timer? _saveTimer;
+
+  bool get _tracking => widget.track && _personal.isSignedIn;
 
   @override
   void initState() {
     super.initState();
     _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
-      ..initialize().then((_) {
+      ..initialize().then((_) async {
+        if (!mounted) return;
+        if (_tracking) {
+          final resume = await _personal.progressSeconds(widget.url);
+          if (resume != null && resume > 0) {
+            await _controller.seekTo(Duration(seconds: resume));
+          }
+        }
         if (!mounted) return;
         setState(() => _ready = true);
         _controller.play();
+        if (_tracking) {
+          _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
+        }
       }).catchError((Object e) {
         if (!mounted) return;
         setState(() => _error = 'This file could not be played in the browser.');
@@ -46,8 +69,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted) setState(() {});
   }
 
+  void _saveProgress() {
+    if (!_tracking || !_controller.value.isInitialized) return;
+    _personal.saveProgress(
+      refId: widget.url,
+      kind: widget.trackKind,
+      title: widget.title,
+      posterUrl: widget.trackPoster,
+      playUrl: widget.url,
+      downloadUrl: widget.downloadLink,
+      position: _controller.value.position.inSeconds,
+      duration: _controller.value.duration.inSeconds,
+    );
+  }
+
   @override
   void dispose() {
+    _saveTimer?.cancel();
+    if (_tracking && _controller.value.isInitialized) _saveProgress();
     _controller.removeListener(_tick);
     _controller.dispose();
     super.dispose();

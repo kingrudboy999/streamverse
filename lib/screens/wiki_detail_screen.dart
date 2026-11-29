@@ -86,7 +86,12 @@ class WikiDetailScreen extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(vertical: 14)),
                         onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                           builder: (_) => PlayerScreen(
-                              url: video.url, title: video.title, downloadLink: video.url),
+                              url: video.url,
+                              title: video.title,
+                              downloadLink: video.url,
+                              track: true,
+                              trackKind: 'wiki',
+                              trackPoster: video.thumbUrl),
                         )),
                         icon: const Icon(Icons.play_arrow),
                         label: const Text('Play', style: TextStyle(fontWeight: FontWeight.w700)),

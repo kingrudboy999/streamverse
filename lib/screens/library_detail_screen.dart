@@ -40,7 +40,14 @@ class _LibraryDetailScreenState extends State<LibraryDetailScreen> {
   void _play(String url, String title) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => PlayerScreen(url: url, title: title, downloadLink: url),
+        builder: (_) => PlayerScreen(
+          url: url,
+          title: title,
+          downloadLink: url,
+          track: true,
+          trackKind: 'library',
+          trackPoster: widget.movie.posterUrl,
+        ),
       ),
     );
   }
