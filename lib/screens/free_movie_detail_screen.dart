@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../downloads/download_actions.dart';
 import '../free_movies/free_movie.dart';
+import '../personalization.dart';
 import '../share.dart';
 import '../theme.dart';
+import '../widgets/ratings_reviews.dart';
 import 'free_movies_screen.dart';
 import 'player_screen.dart';
 
@@ -261,6 +263,15 @@ class _FreeMovieDetailScreenState extends State<FreeMovieDetailScreen> {
                       ),
                     ),
                   ],
+                  const SizedBox(height: 24),
+                  RatingsReviews(
+                    ref: MediaRef(
+                      refId: 'free:${movie.archiveId ?? movie.title}',
+                      kind: 'free',
+                      title: movie.title,
+                      posterUrl: movie.poster,
+                    ),
+                  ),
                   const SizedBox(height: 24),
                   const Text(
                     'Streamed & downloadable directly from the Internet Archive / '

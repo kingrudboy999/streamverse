@@ -10,6 +10,7 @@ import '../services/archive_service.dart';
 import '../theme.dart';
 import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
+import '../widgets/ratings_reviews.dart';
 import 'player_screen.dart';
 
 /// Title page: artwork, synopsis, and a play/download list that adapts to
@@ -169,6 +170,15 @@ class _DetailScreenState extends State<DetailScreen> {
           ],
           const SizedBox(height: 22),
           if (detail.videos.length > 1) _episodeSection(detail),
+          const SizedBox(height: 8),
+          RatingsReviews(
+            ref: MediaRef(
+              refId: 'archive:${widget.identifier}',
+              kind: 'archive',
+              title: widget.preview?.title ?? detail.title,
+              posterUrl: widget.preview?.thumbnailUrl,
+            ),
+          ),
         ],
       ),
     );

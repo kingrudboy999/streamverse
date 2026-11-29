@@ -29,6 +29,122 @@ class MediaRef {
 
 const String kWatchlist = 'watchlist';
 const String kFavorite = 'favorite';
+const String kNotInterested = 'not_interested';
+
+/// A user review of a title.
+class Review {
+  final String id;
+  final String userId;
+  final String refId;
+  final String? author;
+  final String body;
+  final bool spoiler;
+  final DateTime? createdAt;
+
+  const Review({
+    required this.id,
+    required this.userId,
+    required this.refId,
+    required this.body,
+    this.author,
+    this.spoiler = false,
+    this.createdAt,
+  });
+
+  factory Review.fromRow(Map<String, dynamic> r) => Review(
+        id: r['id'].toString(),
+        userId: (r['user_id'] ?? '').toString(),
+        refId: (r['ref_id'] ?? '').toString(),
+        author: r['author']?.toString(),
+        body: (r['body'] ?? '').toString(),
+        spoiler: r['spoiler'] == true,
+        createdAt: DateTime.tryParse(r['created_at']?.toString() ?? ''),
+      );
+}
+
+class RatingSummary {
+  final double average;
+  final int count;
+  const RatingSummary(this.average, this.count);
+}
+
+/// Ratings, reviews & "not interested" feedback (Supabase, public-read / own-write).
+class SocialService {
+  SupabaseClient get _sb => Supabase.instance.client;
+  String? get _uid => _sb.auth.currentUser?.id;
+  bool get isSignedIn => _uid != null;
+  String get _authorName =>
+      _sb.auth.currentUser?.email?.split('@').first ?? 'User';
+
+  Future<void> rate(String refId, int stars) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Sign in to rate.');
+    await _sb.from('ratings').upsert({
+      'user_id': uid,
+      'ref_id': refId,
+      'stars': stars,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'user_id,ref_id');
+  }
+
+  Future<int?> myRating(String refId) async {
+    final uid = _uid;
+    if (uid == null) return null;
+    final row = await _sb
+        .from('ratings')
+        .select('stars')
+        .eq('user_id', uid)
+        .eq('ref_id', refId)
+        .maybeSingle();
+    return (row?['stars'] as num?)?.toInt();
+  }
+
+  Future<RatingSummary> ratingSummary(String refId) async {
+    final rows = await _sb.from('ratings').select('stars').eq('ref_id', refId);
+    final list = rows as List;
+    if (list.isEmpty) return const RatingSummary(0, 0);
+    final total = list.fold<int>(0, (s, r) => s + ((r['stars'] as num?)?.toInt() ?? 0));
+    return RatingSummary(total / list.length, list.length);
+  }
+
+  Future<List<Review>> reviews(String refId) async {
+    final rows = await _sb
+        .from('reviews')
+        .select()
+        .eq('ref_id', refId)
+        .order('created_at', ascending: false)
+        .limit(100);
+    return (rows as List).map((r) => Review.fromRow(r as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> addReview(String refId, String body, {bool spoiler = false}) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Sign in to review.');
+    await _sb.from('reviews').insert({
+      'user_id': uid,
+      'ref_id': refId,
+      'author': _authorName,
+      'body': body,
+      'spoiler': spoiler,
+    });
+  }
+
+  Future<void> deleteReview(String id) async {
+    await _sb.from('reviews').delete().eq('id', id);
+  }
+
+  Future<void> reportReview(String reviewId, String reason) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Sign in to report.');
+    await _sb.from('review_reports').insert({
+      'user_id': uid,
+      'review_id': reviewId,
+      'reason': reason,
+    });
+  }
+
+  bool isMine(Review r) => r.userId == _uid;
+}
 
 /// A user-created collection (named list). Membership is stored in `user_media`
 /// under the list key `col:<id>`, reusing the existing per-user RLS.

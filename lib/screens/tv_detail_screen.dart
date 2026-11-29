@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../tvmaze.dart';
 import '../widgets/episode_sources.dart';
 import '../widgets/ken_burns.dart';
+import '../widgets/ratings_reviews.dart';
 import '../widgets/personalization_widgets.dart';
 
 /// TV show detail (TVmaze metadata): artwork, synopsis, genres, rating, cast,
@@ -191,6 +192,15 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                   const SizedBox(height: 22),
                   _episodesSection(detail),
                 ],
+                const SizedBox(height: 22),
+                RatingsReviews(
+                  ref: MediaRef(
+                    refId: 'tv:${s.id}',
+                    kind: 'tv',
+                    title: s.name,
+                    posterUrl: s.imageMedium,
+                  ),
+                ),
                 const SizedBox(height: 26),
                 _attribution(),
               ],

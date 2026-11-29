@@ -11,6 +11,7 @@ import '../share.dart';
 import '../theme.dart';
 import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
+import '../widgets/ratings_reviews.dart';
 import 'player_screen.dart';
 
 /// Movie detail with in-app full-movie playback & download only.
@@ -323,6 +324,15 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
                         style: const TextStyle(
                             color: Color(0xFFCFCFD6), height: 1.45, fontSize: 14)),
                   ],
+                  const SizedBox(height: 22),
+                  RatingsReviews(
+                    ref: MediaRef(
+                      refId: 'current:${m.id}',
+                      kind: 'current',
+                      title: _title,
+                      posterUrl: _poster,
+                    ),
+                  ),
                 ],
               ),
             ),
