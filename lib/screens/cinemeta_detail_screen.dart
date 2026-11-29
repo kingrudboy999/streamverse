@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../cinemeta.dart';
 import '../personalization.dart';
 import '../theme.dart';
+import '../wikidata.dart';
 import '../widgets/episode_sources.dart';
 import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
@@ -19,6 +20,7 @@ class CinemetaDetailScreen extends StatefulWidget {
 
 class _CinemetaDetailScreenState extends State<CinemetaDetailScreen> {
   final _service = CinemetaService();
+  final _wd = WikidataService();
   late Future<CineItem> _future;
 
   @override
@@ -125,6 +127,7 @@ class _CinemetaDetailScreenState extends State<CinemetaDetailScreen> {
                         Text('Cast: ${m.cast.take(6).join(", ")}',
                             style: const TextStyle(color: kMuted, fontSize: 13)),
                       ],
+                      _facts(m.id),
                       const SizedBox(height: 16),
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -143,6 +146,35 @@ class _CinemetaDetailScreenState extends State<CinemetaDetailScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _facts(String imdbId) {
+    return FutureBuilder<WikiFacts?>(
+      future: _wd.factsByImdb(imdbId),
+      builder: (context, snapshot) {
+        final f = snapshot.data;
+        if (f == null || f.isEmpty) return const SizedBox.shrink();
+        final parts = <String>[
+          if (f.directors.isNotEmpty) 'Directed by ${f.directors.take(2).join(", ")}',
+          if (f.countries.isNotEmpty) f.countries.take(2).join(", "),
+          if (f.releaseDate != null) 'Released ${f.releaseDate}',
+        ];
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.public, size: 15, color: kMuted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('${parts.join("  ·  ")}  — Wikidata',
+                    style: const TextStyle(color: kMuted, fontSize: 12.5, height: 1.4)),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 

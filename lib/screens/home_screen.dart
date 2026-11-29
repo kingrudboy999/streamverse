@@ -420,7 +420,7 @@ class _Footer extends StatelessWidget {
         'downloadable titles from the Internet Archive and Wikimedia Commons '
         '(public-domain / openly licensed, with attribution). TV data & images from '
         'TVmaze.com (CC BY-SA). Movie/series metadata from Cinemeta. Anime info '
-        'from Jikan / MyAnimeList. StreamVerse hosts no copyrighted media.',
+        'from Jikan / MyAnimeList. Facts from Wikidata. StreamVerse hosts no copyrighted media.',
         style: TextStyle(color: kMuted, fontSize: 12, height: 1.4),
       ),
     );
