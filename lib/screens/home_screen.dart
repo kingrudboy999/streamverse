@@ -12,6 +12,7 @@ import '../widgets/anime_widgets.dart';
 import '../widgets/cine_widgets.dart';
 import '../widgets/content_row.dart';
 import '../widgets/current_widgets.dart';
+import '../widgets/hero_carousel.dart';
 import '../widgets/library_row.dart';
 import '../widgets/personalization_widgets.dart';
 import '../widgets/tv_widgets.dart';
@@ -105,7 +106,7 @@ class HomeScreen extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          CurrentBanner(service: itunes),
+          HeroCarousel(itunes: itunes, jikan: jikan),
           const SizedBox(height: 8),
           const _ContinueRow(),
           const _WatchlistRow(),
