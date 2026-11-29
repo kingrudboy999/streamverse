@@ -7,6 +7,7 @@ import '../screens/genre_browse_screen.dart';
 import '../services/archive_service.dart';
 import '../theme.dart';
 import 'poster_card.dart';
+import 'skeleton.dart';
 
 /// A slowly, endlessly auto-scrolling strip of category chips shown right under
 /// the hero banner. Tapping a chip reveals that category's movies inline below.
@@ -157,11 +158,7 @@ class _CategoryShelfState extends State<CategoryShelf> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {
-            return const Center(
-                child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: kAccent)));
+            return const SkeletonPosterRow(height: 234);
           }
           final items = snap.data ?? const [];
           if (items.isEmpty) {

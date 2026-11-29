@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'data_saver.dart';
 import 'screens/splash_screen.dart';
 import 'supabase_config.dart';
 import 'theme.dart';
@@ -12,6 +13,7 @@ Future<void> main() async {
   } catch (_) {
     // App still works for Current + Classics even if the backend is unreachable.
   }
+  await DataSaver.instance.load();
   runApp(const StreamVerseApp());
 }
 

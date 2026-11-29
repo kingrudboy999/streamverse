@@ -5,6 +5,7 @@ import '../downloads/download_actions.dart';
 import '../free_movies/custom_catalog.dart';
 import '../free_movies/free_movie.dart';
 import '../itunes.dart';
+import '../models/video_quality.dart';
 import '../personalization.dart';
 import '../theme.dart';
 import '../widgets/ken_burns.dart';
@@ -109,7 +110,8 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
 
   // ---- actions ----------------------------------------------------------
 
-  void _play(String url, {String? downloadLink}) {
+  void _play(String url,
+      {String? downloadLink, List<VideoQuality> qualities = const [], String? subtitleUrl}) {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PlayerScreen(
         url: url,
@@ -118,6 +120,8 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
         track: true,
         trackKind: 'current',
         trackPoster: _poster,
+        qualities: qualities,
+        subtitleUrl: subtitleUrl,
       ),
     ));
   }
@@ -139,7 +143,10 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
     try {
       final src = await _catalog.resolve(full);
       if (!mounted) return;
-      _play(src.streamUrl, downloadLink: src.downloadUrl);
+      _play(src.streamUrl,
+          downloadLink: src.downloadUrl,
+          qualities: src.qualities,
+          subtitleUrl: src.subtitleUrl);
     } catch (_) {
       _snack('Could not open this movie.');
     } finally {

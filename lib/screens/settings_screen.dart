@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data_saver.dart';
 import '../personalization.dart';
 import '../theme.dart';
 import 'legal_screen.dart';
@@ -45,6 +46,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _sectionLabel('Playback'),
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(10)),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: DataSaver.instance.enabled,
+              builder: (_, on, __) => SwitchListTile(
+                secondary: const Icon(Icons.data_saver_on, color: kAccent),
+                activeColor: kAccent,
+                title: const Text('Data saver',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text("Don't auto-play banner previews",
+                    style: TextStyle(color: kMuted, fontSize: 12)),
+                value: on,
+                onChanged: (v) => DataSaver.instance.setEnabled(v),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
           _sectionLabel('Account'),
           _tile(Icons.lock_reset, 'Reset password',
               'Send a reset link to your email', _resetPassword),

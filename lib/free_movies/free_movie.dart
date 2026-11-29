@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../media.dart';
+import '../models/video_quality.dart';
 
 /// A free, public-domain movie with a direct, playable & downloadable MP4.
 ///
@@ -58,10 +59,19 @@ class PlayableSource {
   final String streamUrl;
   final String downloadUrl;
   final String fileName;
+
+  /// Alternate qualities (highest first); empty when only one is available.
+  final List<VideoQuality> qualities;
+
+  /// Subtitle file URL (.vtt/.srt) if the item ships one.
+  final String? subtitleUrl;
+
   const PlayableSource({
     required this.streamUrl,
     required this.downloadUrl,
     required this.fileName,
+    this.qualities = const [],
+    this.subtitleUrl,
   });
 }
 
@@ -390,7 +400,51 @@ class FreeMoviesCatalog {
       streamUrl: streamUrl(id, name),
       downloadUrl: downloadUrl(id, name),
       fileName: name,
+      qualities: _buildQualities(id, files),
+      subtitleUrl: _pickSubtitle(id, files),
     );
+  }
+
+  /// All playable MP4 variants as selectable qualities (highest first).
+  List<VideoQuality> _buildQualities(String id, List<dynamic> files) {
+    final out = <VideoQuality>[];
+    final seen = <String>{};
+    final entries = <MapEntry<int, VideoQuality>>[];
+    for (final raw in files) {
+      final f = raw as Map<String, dynamic>;
+      final n = f['name']?.toString() ?? '';
+      if (!n.toLowerCase().endsWith('.mp4')) continue;
+      final h = int.tryParse(f['height']?.toString() ?? '');
+      final format = f['format']?.toString() ?? '';
+      String label;
+      int rank;
+      if (h != null && h > 0) {
+        label = '${h}p';
+        rank = h;
+      } else if (format.contains('512')) {
+        label = 'Data saver';
+        rank = 1;
+      } else {
+        label = 'Standard';
+        rank = 100;
+      }
+      if (seen.contains(label)) continue;
+      seen.add(label);
+      entries.add(MapEntry(rank, VideoQuality(label: label, url: streamUrl(id, n))));
+    }
+    entries.sort((a, b) => b.key.compareTo(a.key));
+    out.addAll(entries.map((e) => e.value));
+    return out;
+  }
+
+  /// First subtitle file (.vtt/.srt) for the item, or null.
+  String? _pickSubtitle(String id, List<dynamic> files) {
+    for (final raw in files) {
+      final n = (raw as Map<String, dynamic>)['name']?.toString() ?? '';
+      final l = n.toLowerCase();
+      if (l.endsWith('.vtt') || l.endsWith('.srt')) return streamUrl(id, n);
+    }
+    return null;
   }
 
   /// Chooses an MP4 file, preferring the 512Kb MPEG4 encode, then any MPEG4,

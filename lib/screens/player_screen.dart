@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
+import '../models/video_quality.dart';
 import '../personalization.dart';
 import '../theme.dart';
 
 /// Full-screen video player (Chewie): fullscreen, playback-speed, scrubbing,
-/// buffering, plus Continue-Watching progress (saves position + auto-resumes).
+/// buffering, subtitles (when available), quality switching, and
+/// Continue-Watching progress (saves position + auto-resumes).
 class PlayerScreen extends StatefulWidget {
   final String url;
   final String title;
@@ -16,6 +19,13 @@ class PlayerScreen extends StatefulWidget {
   final bool track;
   final String? trackKind;
   final String? trackPoster;
+
+  /// Optional alternate qualities (highest first). When provided, a quality
+  /// menu appears and [url] should match one of these.
+  final List<VideoQuality> qualities;
+
+  /// Optional subtitle file URL (.vtt or .srt) shown as captions.
+  final String? subtitleUrl;
 
   const PlayerScreen({
     super.key,
@@ -25,6 +35,8 @@ class PlayerScreen extends StatefulWidget {
     this.track = false,
     this.trackKind,
     this.trackPoster,
+    this.qualities = const [],
+    this.subtitleUrl,
   });
 
   @override
@@ -32,59 +44,123 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late final VideoPlayerController _vp;
+  VideoPlayerController? _vp;
   ChewieController? _chewie;
   final _personal = PersonalizationService();
   bool _ready = false;
   String? _error;
   Timer? _saveTimer;
 
+  late String _currentUrl;
+  Subtitles? _subtitles;
+
   bool get _tracking => widget.track && _personal.isSignedIn;
 
   @override
   void initState() {
     super.initState();
-    _vp = VideoPlayerController.networkUrl(Uri.parse(widget.url));
-    _init();
+    _currentUrl = widget.url;
+    _loadSubtitles();
+    _init(resumeFromSaved: true);
   }
 
-  Future<void> _init() async {
+  Future<void> _loadSubtitles() async {
+    final sub = widget.subtitleUrl;
+    if (sub == null || sub.isEmpty) return;
     try {
-      await _vp.initialize();
-      int resume = 0;
-      if (_tracking) {
+      final res = await http.get(Uri.parse(sub));
+      if (res.statusCode != 200) return;
+      final body = res.body;
+      final ClosedCaptionFile file = sub.toLowerCase().contains('.srt')
+          ? SubRipCaptionFile(body)
+          : WebVTTCaptionFile(body);
+      final subs = file.captions
+          .map((c) => Subtitle(index: c.number, start: c.start, end: c.end, text: c.text))
+          .toList();
+      if (!mounted || subs.isEmpty) return;
+      setState(() => _subtitles = Subtitles(subs));
+      // Rebuild Chewie so captions attach.
+      if (_vp != null && _vp!.value.isInitialized) {
+        _attachChewie(startAt: _vp!.value.position);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _init({bool resumeFromSaved = false, Duration startAt = Duration.zero}) async {
+    try {
+      final vp = VideoPlayerController.networkUrl(Uri.parse(_currentUrl));
+      await vp.initialize();
+      Duration begin = startAt;
+      if (resumeFromSaved && _tracking) {
         final r = await _personal.progressSeconds(widget.url);
-        if (r != null && r > 0) resume = r;
+        if (r != null && r > 0) begin = Duration(seconds: r);
       }
-      if (!mounted) return;
-      _chewie = ChewieController(
-        videoPlayerController: _vp,
-        autoPlay: true,
-        looping: false,
-        allowFullScreen: true,
-        allowPlaybackSpeedChanging: true,
-        startAt: Duration(seconds: resume),
-        aspectRatio: _vp.value.aspectRatio == 0 ? 16 / 9 : _vp.value.aspectRatio,
-        materialProgressColors: ChewieProgressColors(
-          playedColor: kAccent,
-          handleColor: kAccent,
-          bufferedColor: Colors.white30,
-          backgroundColor: Colors.white24,
-        ),
-        placeholder: Container(color: Colors.black),
-        errorBuilder: (context, msg) => _errorView(),
-      );
+      if (!mounted) {
+        await vp.dispose();
+        return;
+      }
+      _vp = vp;
+      _attachChewie(startAt: begin);
       setState(() => _ready = true);
-      if (_tracking) {
-        _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
-      }
+      _saveTimer ??= _tracking
+          ? Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress())
+          : null;
     } catch (_) {
       if (mounted) setState(() => _error = 'This file could not be played in the browser.');
     }
   }
 
+  void _attachChewie({Duration startAt = Duration.zero}) {
+    final vp = _vp!;
+    _chewie?.dispose();
+    _chewie = ChewieController(
+      videoPlayerController: vp,
+      autoPlay: true,
+      looping: false,
+      allowFullScreen: true,
+      allowPlaybackSpeedChanging: true,
+      startAt: startAt,
+      aspectRatio: vp.value.aspectRatio == 0 ? 16 / 9 : vp.value.aspectRatio,
+      subtitle: _subtitles,
+      subtitleBuilder: (context, dynamic sub) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Text(
+          sub is Subtitle ? sub.text : sub.toString(),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            backgroundColor: Colors.black54,
+          ),
+        ),
+      ),
+      materialProgressColors: ChewieProgressColors(
+        playedColor: kAccent,
+        handleColor: kAccent,
+        bufferedColor: Colors.white30,
+        backgroundColor: Colors.white24,
+      ),
+      placeholder: Container(color: Colors.black),
+      errorBuilder: (context, msg) => _errorView(),
+    );
+  }
+
+  Future<void> _switchQuality(VideoQuality q) async {
+    if (q.url == _currentUrl) return;
+    final pos = _vp?.value.position ?? Duration.zero;
+    final old = _vp;
+    _chewie?.dispose();
+    _chewie = null;
+    setState(() => _ready = false);
+    await old?.dispose();
+    _vp = null;
+    _currentUrl = q.url;
+    await _init(startAt: pos);
+  }
+
   void _saveProgress() {
-    if (!_tracking || !_vp.value.isInitialized) return;
+    final vp = _vp;
+    if (!_tracking || vp == null || !vp.value.isInitialized) return;
     _personal.saveProgress(
       refId: widget.url,
       kind: widget.trackKind,
@@ -92,17 +168,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
       posterUrl: widget.trackPoster,
       playUrl: widget.url,
       downloadUrl: widget.downloadLink,
-      position: _vp.value.position.inSeconds,
-      duration: _vp.value.duration.inSeconds,
+      position: vp.value.position.inSeconds,
+      duration: vp.value.duration.inSeconds,
     );
   }
 
   @override
   void dispose() {
     _saveTimer?.cancel();
-    if (_tracking && _vp.value.isInitialized) _saveProgress();
+    if (_tracking && (_vp?.value.isInitialized ?? false)) _saveProgress();
     _chewie?.dispose();
-    _vp.dispose();
+    _vp?.dispose();
     super.dispose();
   }
 
@@ -119,6 +195,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
         backgroundColor: Colors.black,
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (widget.qualities.length > 1)
+            PopupMenuButton<VideoQuality>(
+              tooltip: 'Quality',
+              icon: const Icon(Icons.high_quality_outlined),
+              onSelected: _switchQuality,
+              itemBuilder: (_) => [
+                for (final q in widget.qualities)
+                  PopupMenuItem(
+                    value: q,
+                    child: Row(
+                      children: [
+                        Icon(
+                          q.url == _currentUrl ? Icons.check : Icons.hd_outlined,
+                          size: 18,
+                          color: q.url == _currentUrl ? kAccent : kMuted,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(q.label),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           IconButton(
             tooltip: 'Download',
             onPressed: _download,

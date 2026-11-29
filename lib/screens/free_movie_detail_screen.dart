@@ -66,6 +66,8 @@ class _FreeMovieDetailScreenState extends State<FreeMovieDetailScreen> {
         track: true,
         trackKind: 'movie',
         trackPoster: movie.poster,
+        qualities: s.qualities,
+        subtitleUrl: s.subtitleUrl,
       ),
     ));
   }

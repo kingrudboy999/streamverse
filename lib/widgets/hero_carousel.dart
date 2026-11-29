@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../data_saver.dart';
 import '../free_movies/custom_catalog.dart';
 import '../free_movies/free_movie.dart';
 import '../screens/free_movie_detail_screen.dart';
@@ -257,6 +258,7 @@ class _HeroSlideState extends State<_HeroSlide> {
 
   Future<void> _startPreview() async {
     if (_resolving || _video != null) return;
+    if (DataSaver.instance.enabled.value) return; // data saver → poster only
     _resolving = true;
     final url = await widget.item.resolvePreview();
     if (!mounted || !widget.isActive || url == null || url.isEmpty) {
