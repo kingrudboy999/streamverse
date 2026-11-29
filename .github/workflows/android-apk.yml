@@ -35,15 +35,44 @@ jobs:
           echo "----- manifest -----"
           cat "$M"
 
-      - name: Raise compileSdk (plugins require 36+)
+      - name: Force compileSdk 36 for app + all plugin subprojects
         run: |
+          # App module (Kotlin DSL)
           for f in android/app/build.gradle.kts android/app/build.gradle; do
             if [ -f "$f" ]; then
               sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' "$f"
               sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 36/' "$f"
-              echo "--- $f ---"; grep -n "compileSdk" "$f" || true
             fi
           done
+          # Replace the Kotlin root with a Groovy root that pins every Android
+          # subproject (plugins) to compileSdk 36.
+          rm -f android/build.gradle.kts
+          cat > android/build.gradle <<'EOF'
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.buildDir = "../build"
+          subprojects {
+              project.buildDir = "${rootProject.buildDir}/${project.name}"
+          }
+          subprojects {
+              afterEvaluate { project ->
+                  if (project.hasProperty("android")) {
+                      project.android {
+                          compileSdkVersion 36
+                      }
+                  }
+              }
+              project.evaluationDependsOn(":app")
+          }
+          tasks.register("clean", Delete) {
+              delete rootProject.buildDir
+          }
+          EOF
+          echo "----- root android/build.gradle -----"; cat android/build.gradle
 
       - name: Get dependencies
         run: flutter pub get
