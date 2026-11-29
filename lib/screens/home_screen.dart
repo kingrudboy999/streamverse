@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../catalog.dart';
+import '../cinemeta.dart';
 import '../itunes.dart';
 import '../jikan.dart';
 import '../library.dart';
@@ -9,6 +10,7 @@ import '../personalization.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
 import '../widgets/anime_widgets.dart';
+import '../widgets/cine_widgets.dart';
 import '../widgets/content_row.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/library_row.dart';
@@ -36,6 +38,7 @@ class HomeScreen extends StatelessWidget {
     final tv = TvmazeService();
     final wiki = WikimediaService();
     final jikan = JikanService();
+    final cine = CinemetaService();
     return Scaffold(
       extendBodyBehindAppBar: false,
       appBar: AppBar(
@@ -133,6 +136,8 @@ class HomeScreen extends StatelessWidget {
           ),
           CurrentBanner(service: itunes),
           const SizedBox(height: 8),
+          CineRow(title: 'Popular Movies', loader: () => cine.top('movie')),
+          CineRow(title: 'Popular Series', loader: () => cine.top('series')),
           for (final c in kCurrentCategories)
             CurrentRow(title: c.title, genre: c.genre, service: itunes),
           _TvHeader(
@@ -414,8 +419,8 @@ class _Footer extends StatelessWidget {
         'Current movies via Apple iTunes (trailers + where to watch). Free, '
         'downloadable titles from the Internet Archive and Wikimedia Commons '
         '(public-domain / openly licensed, with attribution). TV data & images from '
-        'TVmaze.com (CC BY-SA). Anime info from Jikan / MyAnimeList. '
-        'StreamVerse hosts no copyrighted media.',
+        'TVmaze.com (CC BY-SA). Movie/series metadata from Cinemeta. Anime info '
+        'from Jikan / MyAnimeList. StreamVerse hosts no copyrighted media.',
         style: TextStyle(color: kMuted, fontSize: 12, height: 1.4),
       ),
     );

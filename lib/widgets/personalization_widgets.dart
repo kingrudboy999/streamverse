@@ -2,11 +2,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../cinemeta.dart';
 import '../itunes.dart';
 import '../jikan.dart';
 import '../library.dart';
 import '../personalization.dart';
 import '../screens/anime_detail_screen.dart';
+import '../screens/cinemeta_detail_screen.dart';
 import '../screens/current_detail_screen.dart';
 import '../screens/detail_screen.dart';
 import '../screens/library_detail_screen.dart';
@@ -61,6 +63,16 @@ void openMediaRef(BuildContext context, MediaRef ref) {
           license: p['license']?.toString(),
           author: p['author']?.toString(),
           filePageUrl: p['filePageUrl']?.toString() ?? '',
+        ),
+      );
+      break;
+    case 'cine':
+      screen = CinemetaDetailScreen(
+        item: CineItem(
+          id: p['id']?.toString() ?? '',
+          type: p['type']?.toString() ?? 'movie',
+          name: ref.title,
+          poster: ref.posterUrl,
         ),
       );
       break;

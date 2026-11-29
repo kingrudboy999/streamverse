@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../cinemeta.dart';
 import '../itunes.dart';
 import '../jikan.dart';
 import '../models/title_item.dart';
@@ -7,6 +8,7 @@ import '../services/archive_service.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
 import '../widgets/anime_widgets.dart';
+import '../widgets/cine_widgets.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/poster_card.dart';
 import '../widgets/tv_widgets.dart';
@@ -28,6 +30,7 @@ class _SearchScreenState extends State<SearchScreen> {
   final _tv = TvmazeService();
   final _wiki = WikimediaService();
   final _jikan = JikanService();
+  final _cine = CinemetaService();
   final _controller = TextEditingController();
 
   Future<List<CurrentMovie>>? _currentFuture;
@@ -35,6 +38,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<List<TvShow>>? _tvFuture;
   Future<List<WikiVideo>>? _wikiFuture;
   Future<List<Anime>>? _animeFuture;
+  Future<List<CineItem>>? _cineFuture;
   String _lastQuery = '';
   final List<String> _history = [];
   static const _suggestions = [
@@ -61,6 +65,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _tvFuture = _tv.search(query);
       _wikiFuture = _wiki.search(query, limit: 20);
       _animeFuture = _jikan.search(query);
+      _cineFuture = _cine.search('movie', query);
       _archiveFuture =
           _archive.search('($query) AND mediatype:(movies)', rows: 40, sort: 'downloads desc');
     });
@@ -130,11 +135,31 @@ class _SearchScreenState extends State<SearchScreen> {
       padding: const EdgeInsets.only(bottom: 40),
       children: [
         _currentSection(),
+        _cineSection(),
         _tvSection(),
         _animeSection(),
         _wikiSection(),
         _archiveSection(),
       ],
+    );
+  }
+
+  Widget _cineSection() {
+    return FutureBuilder<List<CineItem>>(
+      future: _cineFuture,
+      builder: (context, snapshot) {
+        final items = snapshot.data ?? const [];
+        if (snapshot.connectionState == ConnectionState.waiting || items.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header('Movies & Series (Cinemeta)'),
+            _grid(items.length, (i) => CineCard(item: items[i], width: double.infinity)),
+          ],
+        );
+      },
     );
   }
 

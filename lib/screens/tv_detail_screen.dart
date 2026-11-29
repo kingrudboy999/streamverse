@@ -169,6 +169,12 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                   const SizedBox(height: 10),
                   _castRow(detail.cast),
                 ],
+                if (detail.crew.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  _sectionTitle('Crew'),
+                  const SizedBox(height: 10),
+                  _crewList(detail.crew),
+                ],
                 if (detail.episodes.isNotEmpty) ...[
                   const SizedBox(height: 22),
                   _episodesSection(detail),
@@ -244,6 +250,35 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _crewList(List<TvCrew> crew) {
+    final seen = <String>{};
+    final items = <TvCrew>[];
+    for (final c in crew) {
+      final key = '${c.job}|${c.personName}';
+      if (seen.add(key)) items.add(c);
+      if (items.length >= 12) break;
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: items
+          .map((c) => Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(8)),
+                child: RichText(
+                  text: TextSpan(
+                    style: const TextStyle(fontSize: 12.5),
+                    children: [
+                      TextSpan(text: '${c.job}: ', style: const TextStyle(color: kMuted)),
+                      TextSpan(text: c.personName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ))
+          .toList(),
     );
   }
 

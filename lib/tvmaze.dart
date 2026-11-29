@@ -63,16 +63,19 @@ class TvmazeService {
     return shows;
   }
 
-  /// Full details for a show, with cast, seasons and episodes in one call.
+  /// Full details for a show, with cast, crew, seasons and episodes in one call.
   Future<TvShowDetail> getDetail(int id) async {
     final data = await _getJson(
-            '$base/shows/$id?embed[]=cast&embed[]=seasons&embed[]=episodes')
+            '$base/shows/$id?embed[]=cast&embed[]=crew&embed[]=seasons&embed[]=episodes')
         as Map<String, dynamic>;
     final show = TvShow.fromJson(data);
     final embedded = (data['_embedded'] as Map<String, dynamic>?) ?? const {};
 
     final cast = ((embedded['cast'] as List?) ?? const [])
         .map((e) => TvCast.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final crew = ((embedded['crew'] as List?) ?? const [])
+        .map((e) => TvCrew.fromJson(e as Map<String, dynamic>))
         .toList();
     final seasons = ((embedded['seasons'] as List?) ?? const [])
         .map((e) => TvSeason.fromJson(e as Map<String, dynamic>))
@@ -81,7 +84,8 @@ class TvmazeService {
         .map((e) => TvEpisode.fromJson(e as Map<String, dynamic>))
         .toList();
 
-    return TvShowDetail(show: show, cast: cast, seasons: seasons, episodes: episodes);
+    return TvShowDetail(
+        show: show, cast: cast, crew: crew, seasons: seasons, episodes: episodes);
   }
 }
 
@@ -180,6 +184,23 @@ class TvCast {
   }
 }
 
+class TvCrew {
+  final String job;
+  final String personName;
+  final String? personImage;
+  const TvCrew({required this.job, required this.personName, this.personImage});
+
+  factory TvCrew.fromJson(Map<String, dynamic> j) {
+    final person = j['person'] as Map<String, dynamic>?;
+    final img = person?['image'] as Map<String, dynamic>?;
+    return TvCrew(
+      job: (j['type'] ?? 'Crew').toString(),
+      personName: person?['name']?.toString() ?? '',
+      personImage: img?['medium']?.toString(),
+    );
+  }
+}
+
 class TvSeason {
   final int number;
   final int? episodeCount;
@@ -234,12 +255,14 @@ class TvEpisode {
 class TvShowDetail {
   final TvShow show;
   final List<TvCast> cast;
+  final List<TvCrew> crew;
   final List<TvSeason> seasons;
   final List<TvEpisode> episodes;
 
   const TvShowDetail({
     required this.show,
     required this.cast,
+    this.crew = const [],
     required this.seasons,
     required this.episodes,
   });
