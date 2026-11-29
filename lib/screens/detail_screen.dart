@@ -8,6 +8,7 @@ import '../models/video_file.dart';
 import '../personalization.dart';
 import '../services/archive_service.dart';
 import '../theme.dart';
+import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
 import 'player_screen.dart';
 
@@ -84,11 +85,7 @@ class _DetailScreenState extends State<DetailScreen> {
             background: Stack(
               fit: StackFit.expand,
               children: [
-                CachedNetworkImage(
-                  imageUrl: detail.backdropUrl,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, __, ___) => Container(color: kSurface),
-                ),
+                KenBurnsImage(url: detail.backdropUrl),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(

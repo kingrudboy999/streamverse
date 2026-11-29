@@ -29,5 +29,36 @@ ThemeData buildTheme() {
     cardColor: kSurface,
     iconTheme: const IconThemeData(color: Colors.white),
     progressIndicatorTheme: const ProgressIndicatorThemeData(color: kAccent),
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: _FadeSlideTransitionsBuilder(),
+      TargetPlatform.iOS: _FadeSlideTransitionsBuilder(),
+      TargetPlatform.macOS: _FadeSlideTransitionsBuilder(),
+      TargetPlatform.windows: _FadeSlideTransitionsBuilder(),
+      TargetPlatform.linux: _FadeSlideTransitionsBuilder(),
+      TargetPlatform.fuchsia: _FadeSlideTransitionsBuilder(),
+    }),
   );
+}
+
+/// A smooth fade + subtle slide used for all page navigation.
+class _FadeSlideTransitionsBuilder extends PageTransitionsBuilder {
+  const _FadeSlideTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(begin: const Offset(0, 0.035), end: Offset.zero).animate(curved),
+        child: child,
+      ),
+    );
+  }
 }

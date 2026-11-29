@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../itunes.dart';
 import '../personalization.dart';
 import '../theme.dart';
+import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
 import 'player_screen.dart';
 
@@ -73,11 +74,7 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
                   background: Stack(
                     fit: StackFit.expand,
                     children: [
-                      CachedNetworkImage(
-                        imageUrl: poster,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => Container(color: kSurface),
-                      ),
+                      KenBurnsImage(url: poster),
                       const DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(

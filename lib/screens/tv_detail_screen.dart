@@ -7,6 +7,7 @@ import '../personalization.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
 import '../widgets/episode_sources.dart';
+import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
 
 /// TV show detail (TVmaze metadata): artwork, synopsis, genres, rating, cast,
@@ -66,12 +67,7 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
               fit: StackFit.expand,
               children: [
                 if (s.imageOriginal != null)
-                  CachedNetworkImage(
-                    imageUrl: s.imageOriginal!,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                    errorWidget: (_, __, ___) => Container(color: kSurface),
-                  )
+                  KenBurnsImage(url: s.imageOriginal!)
                 else
                   Container(color: kSurface),
                 const DecoratedBox(
