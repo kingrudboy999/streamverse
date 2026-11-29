@@ -61,7 +61,29 @@ class _HeroCarouselState extends State<HeroCarousel> {
   @override
   void initState() {
     super.initState();
+    // Seed instantly from the verified free catalogue so the banner is NEVER
+    // blank — even with no network. Richer provider content swaps in later.
+    _items = _seedItems();
+    _loaded = true;
+    _startTimer();
     _load();
+  }
+
+  List<BannerItem> _seedItems() => [
+        ...FreeMoviesCatalog.featured,
+        ...FreeMoviesCatalog.featuredAnime,
+      ].where((m) => m.poster.isNotEmpty).map(_fromFree).toList();
+
+  void _startTimer() {
+    if (_timer != null) return;
+    // Hold each slide 20s (preview looping) before advancing — loops forever.
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!mounted || !_controller.hasClients) return;
+      _controller.nextPage(
+        duration: const Duration(milliseconds: 700),
+        curve: Curves.easeInOut,
+      );
+    });
   }
 
   String _mapBadge(String? genre) {
@@ -170,32 +192,11 @@ class _HeroCarouselState extends State<HeroCarousel> {
       items = const [];
     }
 
-    // Guaranteed fallback so the hero is never blank, even fully offline from
-    // the metadata providers: use the verified free catalogue (posters render
-    // on web via our proxy; open-movie posters are CORS-safe).
-    if (items.isEmpty) {
-      items = [
-        ...FreeMoviesCatalog.featured,
-        ...FreeMoviesCatalog.featuredAnime,
-      ].where((m) => m.poster.isNotEmpty).map(_fromFree).toList();
-    }
-
-    if (!mounted) return;
-    setState(() {
-      _items = items;
-      _loaded = true;
-    });
-    if (items.length > 1) {
-      // Hold each slide (playing its preview) for 20s before advancing — loops
-      // forever since the PageView is infinite.
-      _timer = Timer.periodic(const Duration(seconds: 20), (_) {
-        if (!mounted || !_controller.hasClients) return;
-        _controller.nextPage(
-          duration: const Duration(milliseconds: 700),
-          curve: Curves.easeInOut,
-        );
-      });
-    }
+    // Only swap in the richer provider content if we actually got some;
+    // otherwise keep the instant free-catalogue seed from initState.
+    if (!mounted || items.isEmpty) return;
+    setState(() => _items = items);
+    _startTimer();
   }
 
   BannerItem _fromFree(FreeMovie m) {
