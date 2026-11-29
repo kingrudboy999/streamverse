@@ -1,9 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/home_screen.dart';
+import 'supabase_config.dart';
 import 'theme.dart';
 
-void main() => runApp(const StreamVerseApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  } catch (_) {
+    // App still works for Current + Classics even if the backend is unreachable.
+  }
+  runApp(const StreamVerseApp());
+}
 
 class StreamVerseApp extends StatelessWidget {
   const StreamVerseApp({super.key});

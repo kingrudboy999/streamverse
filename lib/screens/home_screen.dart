@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../catalog.dart';
 import '../itunes.dart';
+import '../library.dart';
 import '../services/archive_service.dart';
 import '../theme.dart';
 import '../widgets/content_row.dart';
 import '../widgets/current_widgets.dart';
+import '../widgets/library_row.dart';
+import 'admin_screen.dart';
 import 'search_screen.dart';
 
 /// Landing screen: a current-movies hero + rows (Apple feeds) on top, then the
@@ -17,6 +20,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final archive = ArchiveService();
     final itunes = ItunesService();
+    final library = LibraryService();
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -50,7 +54,14 @@ class HomeScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const SearchScreen()),
             ),
           ),
-          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'My Library (upload)',
+            icon: const Icon(Icons.cloud_upload_outlined, size: 24),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AdminScreen()),
+            ),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: ListView(
@@ -58,6 +69,7 @@ class HomeScreen extends StatelessWidget {
         children: [
           CurrentBanner(service: itunes),
           const SizedBox(height: 8),
+          LibraryRow(service: library),
           for (final c in kCurrentCategories)
             CurrentRow(title: c.title, genre: c.genre, service: itunes),
           const _SectionHeader(
