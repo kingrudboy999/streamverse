@@ -35,14 +35,18 @@ class _DetailScreenState extends State<DetailScreen> {
   void _play(VideoFile file, String title) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => PlayerScreen(url: file.url, title: title),
+        builder: (_) => PlayerScreen(
+          url: file.url,
+          title: title,
+          downloadLink: file.downloadUrl,
+        ),
       ),
     );
   }
 
   Future<void> _download(VideoFile file) async {
     await launchUrl(
-      Uri.parse(file.url),
+      Uri.parse(file.downloadUrl),
       webOnlyWindowName: '_blank',
       mode: LaunchMode.externalApplication,
     );

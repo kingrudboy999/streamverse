@@ -5,7 +5,8 @@
 /// present real seasons and episodes.
 class VideoFile {
   final String name;
-  final String url;
+  final String url; // playback URL (proxied on web)
+  final String downloadUrl; // direct archive.org link for downloads
   final String format;
   final int? sizeBytes;
   final double score; // used only to pick the best variant of the same content
@@ -16,6 +17,7 @@ class VideoFile {
   const VideoFile({
     required this.name,
     required this.url,
+    required this.downloadUrl,
     required this.format,
     required this.label,
     this.sizeBytes,
@@ -27,6 +29,7 @@ class VideoFile {
   factory VideoFile.create({
     required String name,
     required String url,
+    required String downloadUrl,
     required String format,
     int? sizeBytes,
     double score = 0,
@@ -42,6 +45,7 @@ class VideoFile {
     return VideoFile(
       name: name,
       url: url,
+      downloadUrl: downloadUrl,
       format: format,
       sizeBytes: sizeBytes,
       score: score,

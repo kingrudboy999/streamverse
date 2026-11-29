@@ -1,4 +1,5 @@
 import 'dart:collection';
+import '../media.dart';
 import 'video_file.dart';
 
 /// Full details for a single title, including every playable file.
@@ -19,7 +20,7 @@ class TitleDetail {
     this.creator,
   });
 
-  String get backdropUrl => 'https://archive.org/services/img/$identifier';
+  String get backdropUrl => posterUrl(identifier);
 
   bool get hasVideos => videos.isNotEmpty;
 

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+import '../media.dart';
 import '../models/title_item.dart';
 import '../models/title_detail.dart';
 import '../models/video_file.dart';
@@ -94,7 +95,8 @@ class ArchiveService {
       final size = int.tryParse(file['size']?.toString() ?? '');
       final candidate = VideoFile.create(
         name: name,
-        url: '$base/download/$id/${Uri.encodeComponent(name)}',
+        url: streamUrl(id, name),
+        downloadUrl: downloadUrl(id, name),
         format: file['format']?.toString() ?? '',
         sizeBytes: size,
         score: score,

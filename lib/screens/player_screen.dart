@@ -8,8 +8,14 @@ import '../theme.dart';
 class PlayerScreen extends StatefulWidget {
   final String url;
   final String title;
+  final String? downloadLink;
 
-  const PlayerScreen({super.key, required this.url, required this.title});
+  const PlayerScreen({
+    super.key,
+    required this.url,
+    required this.title,
+    this.downloadLink,
+  });
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -48,7 +54,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _download() async {
-    final uri = Uri.parse(widget.url);
+    final uri = Uri.parse(widget.downloadLink ?? widget.url);
     await launchUrl(uri, webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication);
   }
 

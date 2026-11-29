@@ -1,3 +1,5 @@
+import '../media.dart';
+
 /// A lightweight catalogue entry shown in rows, grids and banners.
 class TitleItem {
   final String identifier;
@@ -12,8 +14,8 @@ class TitleItem {
     this.description,
   });
 
-  /// Archive.org serves a generated poster/thumbnail for every item here.
-  String get thumbnailUrl => 'https://archive.org/services/img/$identifier';
+  /// Poster/thumbnail (proxied on web to satisfy CORS).
+  String get thumbnailUrl => posterUrl(identifier);
 
   factory TitleItem.fromJson(Map<String, dynamic> json) {
     return TitleItem(
