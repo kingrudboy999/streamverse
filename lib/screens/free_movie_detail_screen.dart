@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../downloads/download_actions.dart';
 import '../free_movies/free_movie.dart';
+import '../share.dart';
 import '../theme.dart';
+import 'free_movies_screen.dart';
 import 'player_screen.dart';
 
 /// Detail page for a free movie: poster, metadata, synopsis, and working
@@ -21,6 +23,7 @@ class _FreeMovieDetailScreenState extends State<FreeMovieDetailScreen> {
   PlayableSource? _source;
   bool _resolving = false;
   String? _error;
+  List<FreeMovie> _related = const [];
 
   FreeMovie get movie => widget.movie;
 
@@ -28,6 +31,24 @@ class _FreeMovieDetailScreenState extends State<FreeMovieDetailScreen> {
   void initState() {
     super.initState();
     _resolve();
+    _loadRelated();
+  }
+
+  CatalogCategory _categoryFor(String c) {
+    final l = c.toLowerCase();
+    if (l.contains('anime')) return CatalogCategory.anime;
+    if (l.contains('chinese')) return CatalogCategory.chinese;
+    if (l.contains('korean')) return CatalogCategory.korean;
+    return CatalogCategory.all;
+  }
+
+  Future<void> _loadRelated() async {
+    try {
+      final list = await _catalog.fetchCategory(_categoryFor(movie.category), rows: 14);
+      if (!mounted) return;
+      final rel = list.where((m) => m.title != movie.title).take(12).toList();
+      setState(() => _related = rel);
+    } catch (_) {}
   }
 
   Future<PlayableSource?> _resolve() async {
@@ -88,6 +109,14 @@ class _FreeMovieDetailScreenState extends State<FreeMovieDetailScreen> {
             expandedHeight: 320,
             pinned: true,
             backgroundColor: kBackground,
+            actions: [
+              IconButton(
+                tooltip: 'Share',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: () => shareLink(context,
+                    title: movie.title, archiveId: movie.archiveId),
+              ),
+            ],
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,
@@ -203,6 +232,34 @@ class _FreeMovieDetailScreenState extends State<FreeMovieDetailScreen> {
                     Text(movie.description!,
                         style: const TextStyle(
                             color: Color(0xFFCCCCCC), fontSize: 14, height: 1.5)),
+                  ],
+                  if (_related.isNotEmpty) ...[
+                    const SizedBox(height: 24),
+                    const Text('More like this',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white)),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 210,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _related.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (_, i) => SizedBox(
+                          width: 120,
+                          child: FreePosterCard(
+                            movie: _related[i],
+                            onTap: () => Navigator.of(context).pushReplacement(
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      FreeMovieDetailScreen(movie: _related[i])),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 24),
                   const Text(

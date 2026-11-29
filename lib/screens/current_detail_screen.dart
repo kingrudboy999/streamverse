@@ -7,6 +7,7 @@ import '../free_movies/free_movie.dart';
 import '../itunes.dart';
 import '../models/video_quality.dart';
 import '../personalization.dart';
+import '../share.dart';
 import '../theme.dart';
 import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
@@ -241,6 +242,13 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
             expandedHeight: 360,
             pinned: true,
             backgroundColor: kBackground,
+            actions: [
+              IconButton(
+                tooltip: 'Share',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: () => shareLink(context, title: _title),
+              ),
+            ],
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,

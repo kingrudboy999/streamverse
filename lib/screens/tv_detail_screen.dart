@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../personalization.dart';
+import '../share.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
 import '../widgets/episode_sources.dart';
@@ -62,6 +63,13 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           expandedHeight: 340,
           pinned: true,
           backgroundColor: kBackground,
+          actions: [
+            IconButton(
+              tooltip: 'Share',
+              icon: const Icon(Icons.share_outlined),
+              onPressed: () => shareLink(context, title: s.name),
+            ),
+          ],
           flexibleSpace: FlexibleSpaceBar(
             background: Stack(
               fit: StackFit.expand,

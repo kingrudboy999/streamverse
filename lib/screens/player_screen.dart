@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../models/video_quality.dart';
 import '../personalization.dart';
+import '../player/pip.dart';
 import '../theme.dart';
 
 /// Full-screen video player (Chewie): fullscreen, playback-speed, scrubbing,
@@ -187,6 +189,45 @@ class _PlayerScreenState extends State<PlayerScreen> {
         webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _pip() async {
+    try {
+      await enterPip();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Picture-in-picture is not available here.')),
+        );
+      }
+    }
+  }
+
+  /// Keyboard shortcuts: space play/pause, ←/→ seek 10s, ↑/↓ volume,
+  /// M mute, F fullscreen.
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    final vp = _vp;
+    if (vp == null || !vp.value.isInitialized) return KeyEventResult.ignored;
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.mediaPlayPause) {
+      vp.value.isPlaying ? vp.pause() : vp.play();
+    } else if (k == LogicalKeyboardKey.arrowRight) {
+      vp.seekTo(vp.value.position + const Duration(seconds: 10));
+    } else if (k == LogicalKeyboardKey.arrowLeft) {
+      vp.seekTo(vp.value.position - const Duration(seconds: 10));
+    } else if (k == LogicalKeyboardKey.arrowUp) {
+      vp.setVolume((vp.value.volume + 0.1).clamp(0.0, 1.0));
+    } else if (k == LogicalKeyboardKey.arrowDown) {
+      vp.setVolume((vp.value.volume - 0.1).clamp(0.0, 1.0));
+    } else if (k == LogicalKeyboardKey.keyM) {
+      vp.setVolume(vp.value.volume > 0 ? 0 : 1);
+    } else if (k == LogicalKeyboardKey.keyF) {
+      _chewie?.toggleFullScreen();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -195,6 +236,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
         backgroundColor: Colors.black,
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (pipSupported)
+            IconButton(
+              tooltip: 'Picture-in-picture',
+              icon: const Icon(Icons.picture_in_picture_alt_outlined),
+              onPressed: _pip,
+            ),
           if (widget.qualities.length > 1)
             PopupMenuButton<VideoQuality>(
               tooltip: 'Quality',
@@ -225,12 +272,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: _error != null
-            ? _errorView()
-            : (_ready && _chewie != null)
-                ? Chewie(controller: _chewie!)
-                : const CircularProgressIndicator(),
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: Center(
+          child: _error != null
+              ? _errorView()
+              : (_ready && _chewie != null)
+                  ? Chewie(controller: _chewie!)
+                  : const CircularProgressIndicator(),
+        ),
       ),
     );
   }

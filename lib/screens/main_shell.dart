@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'detail_screen.dart';
 import 'downloads_screen.dart';
 import 'free_movies_screen.dart';
 import 'home_screen.dart';
@@ -18,6 +19,21 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Open a shared deep link (/?a=<archiveId>) once the shell is mounted.
+    final id = Uri.base.queryParameters['a'];
+    if (id != null && id.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => DetailScreen(identifier: id)),
+        );
+      });
+    }
+  }
 
   // Rebuilt per-visit for the dynamic tabs (watchlist/downloads/profile reflect
   // the latest state); Home is kept persistent via the const instance.

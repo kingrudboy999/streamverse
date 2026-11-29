@@ -19,15 +19,35 @@ import '../wikimedia.dart';
 import 'free_movie_detail_screen.dart';
 import 'free_movies_screen.dart';
 
-/// Search across everything: your catalogue + featured full movies, current /
-/// recent releases (iTunes), movies & series (Cinemeta), anime (Jikan), TV
-/// (TVmaze), Wikimedia, and the free public-domain archive.
+/// Search across everything, with filters (year / genre / sort) + pagination on
+/// the free public-domain results.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
+
+const _sortOptions = {
+  'Most downloaded': 'downloads desc',
+  'Newest': 'year desc',
+  'Oldest': 'year asc',
+  'A–Z': 'titleSorter asc',
+};
+const _genreOptions = {
+  'Any genre': '',
+  'Action': 'action',
+  'Comedy': 'comedy',
+  'Horror': 'horror',
+  'Sci-Fi': 'science fiction',
+  'Drama': 'drama',
+  'Romance': 'romance',
+  'Thriller': 'thriller',
+  'Western': 'western',
+  'Animation': 'animation',
+  'Documentary': 'documentary',
+  'Martial Arts': 'kung fu',
+};
 
 class _SearchScreenState extends State<SearchScreen> {
   final _archive = ArchiveService();
@@ -41,11 +61,22 @@ class _SearchScreenState extends State<SearchScreen> {
 
   List<FreeMovie> _mine = const [];
   Future<List<CurrentMovie>>? _currentFuture;
-  Future<List<TitleItem>>? _archiveFuture;
   Future<List<TvShow>>? _tvFuture;
   Future<List<WikiVideo>>? _wikiFuture;
   Future<List<Anime>>? _animeFuture;
   Future<List<CineItem>>? _cineFuture;
+
+  // Paginated, filtered archive results.
+  final List<TitleItem> _archiveItems = [];
+  int _archivePage = 1;
+  bool _archiveLoading = false;
+  bool _archiveDone = false;
+
+  // Filters.
+  String _sort = 'downloads desc';
+  String _genre = '';
+  RangeValues _years = const RangeValues(1900, 2026);
+
   String _lastQuery = '';
   final List<String> _history = [];
   static const _suggestions = [
@@ -81,13 +112,51 @@ class _SearchScreenState extends State<SearchScreen> {
       _wikiFuture = _wiki.search(query, limit: 20);
       _animeFuture = _jikan.search(query);
       _cineFuture = _cine.search('movie', query);
-      _archiveFuture = _archive.search(
-          '($query) AND mediatype:(movies)', rows: 40, sort: 'downloads desc');
+      _archiveItems.clear();
+      _archivePage = 1;
+      _archiveDone = false;
     });
+    _loadArchive();
     final custom = await _custom.search(query);
     final hard = _hardcoded.where((m) => m.title.toLowerCase().contains(q)).toList();
     if (!mounted) return;
     setState(() => _mine = [...custom, ...hard]);
+  }
+
+  String _buildArchiveQuery() {
+    final b = StringBuffer('($_lastQuery) AND mediatype:(movies)');
+    if (_genre.isNotEmpty) b.write(' AND ($_genre)');
+    final from = _years.start.round();
+    final to = _years.end.round();
+    if (from > 1900 || to < 2026) b.write(' AND year:[$from TO $to]');
+    return b.toString();
+  }
+
+  Future<void> _loadArchive() async {
+    if (_archiveLoading || _archiveDone || _lastQuery.isEmpty) return;
+    setState(() => _archiveLoading = true);
+    try {
+      final batch = await _archive.search(_buildArchiveQuery(),
+          rows: 30, page: _archivePage, sort: _sort);
+      if (!mounted) return;
+      setState(() {
+        _archiveItems.addAll(batch);
+        _archivePage++;
+        _archiveLoading = false;
+        if (batch.isEmpty) _archiveDone = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _archiveLoading = false);
+    }
+  }
+
+  void _applyFilters() {
+    setState(() {
+      _archiveItems.clear();
+      _archivePage = 1;
+      _archiveDone = false;
+    });
+    _loadArchive();
   }
 
   @override
@@ -111,7 +180,7 @@ class _SearchScreenState extends State<SearchScreen> {
           IconButton(icon: const Icon(Icons.search), onPressed: () => _run(_controller.text)),
         ],
       ),
-      body: _archiveFuture == null ? _empty() : _results(),
+      body: _lastQuery.isEmpty ? _empty() : _results(),
     );
   }
 
@@ -159,9 +228,134 @@ class _SearchScreenState extends State<SearchScreen> {
         _animeSection(),
         _tvSection(),
         _wikiSection(),
+        _header('Free to Stream & Download'),
+        _filterBar(),
         _archiveSection(),
       ],
     );
+  }
+
+  Widget _filterBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _dropdown(
+                value: _sortOptions.entries
+                    .firstWhere((e) => e.value == _sort, orElse: () => _sortOptions.entries.first)
+                    .key,
+                items: _sortOptions.keys.toList(),
+                icon: Icons.sort,
+                onChanged: (label) {
+                  _sort = _sortOptions[label]!;
+                  _applyFilters();
+                },
+              ),
+              _dropdown(
+                value: _genreOptions.entries
+                    .firstWhere((e) => e.value == _genre, orElse: () => _genreOptions.entries.first)
+                    .key,
+                items: _genreOptions.keys.toList(),
+                icon: Icons.category_outlined,
+                onChanged: (label) {
+                  _genre = _genreOptions[label]!;
+                  _applyFilters();
+                },
+              ),
+              ActionChip(
+                backgroundColor: kSurfaceAlt,
+                side: BorderSide.none,
+                avatar: const Icon(Icons.calendar_today, size: 15, color: kMuted),
+                label: Text(
+                  '${_years.start.round()}–${_years.end.round()}',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+                onPressed: _pickYears,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dropdown({
+    required String value,
+    required List<String> items,
+    required IconData icon,
+    required ValueChanged<String> onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(color: kSurfaceAlt, borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: kMuted),
+          const SizedBox(width: 6),
+          DropdownButton<String>(
+            value: value,
+            underline: const SizedBox.shrink(),
+            isDense: true,
+            dropdownColor: kSurface,
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+            items: items
+                .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                .toList(),
+            onChanged: (v) {
+              if (v != null) onChanged(v);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickYears() async {
+    RangeValues temp = _years;
+    final result = await showDialog<RangeValues>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kSurface,
+        title: const Text('Release years', style: TextStyle(color: Colors.white)),
+        content: StatefulBuilder(
+          builder: (ctx, setLocal) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${temp.start.round()} – ${temp.end.round()}',
+                  style: const TextStyle(color: kMuted)),
+              RangeSlider(
+                values: temp,
+                min: 1900,
+                max: 2026,
+                divisions: 126,
+                activeColor: kAccent,
+                labels: RangeLabels('${temp.start.round()}', '${temp.end.round()}'),
+                onChanged: (v) => setLocal(() => temp = v),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: kAccent),
+            onPressed: () => Navigator.pop(ctx, temp),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (result != null) {
+      _years = result;
+      _applyFilters();
+    }
   }
 
   Widget _freeGrid(List<FreeMovie> items) => _grid(
@@ -265,29 +459,41 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _archiveSection() {
-    return FutureBuilder<List<TitleItem>>(
-      future: _archiveFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        final items = snapshot.data ?? const [];
-        if (items.isEmpty) {
-          if (_mine.isNotEmpty) return const SizedBox.shrink();
-          return Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('No free downloads found for "$_lastQuery". Try a classic title.',
-                style: const TextStyle(color: kMuted)),
-          );
-        }
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _header('Free to Stream & Download'),
-          _grid(items.length, (i) => PosterCard(item: items[i], width: double.infinity)),
-        ]);
-      },
+    if (_archiveItems.isEmpty) {
+      if (_archiveLoading) {
+        return const Padding(
+          padding: EdgeInsets.all(32),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text('No free movies for "$_lastQuery" with these filters.',
+            style: const TextStyle(color: kMuted)),
+      );
+    }
+    return Column(
+      children: [
+        _grid(_archiveItems.length,
+            (i) => PosterCard(item: _archiveItems[i], width: double.infinity)),
+        const SizedBox(height: 12),
+        if (!_archiveDone)
+          Center(
+            child: _archiveLoading
+                ? const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: SizedBox(
+                        width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5)))
+                : OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: kSurfaceAlt)),
+                    onPressed: _loadArchive,
+                    icon: const Icon(Icons.expand_more),
+                    label: const Text('Load more'),
+                  ),
+          ),
+      ],
     );
   }
 

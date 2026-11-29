@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../downloads/download_actions.dart';
 import '../models/title_detail.dart';
+import '../share.dart';
 import '../models/title_item.dart';
 import '../models/video_file.dart';
 import '../personalization.dart';
@@ -79,6 +80,15 @@ class _DetailScreenState extends State<DetailScreen> {
           expandedHeight: 300,
           pinned: true,
           backgroundColor: kBackground,
+          actions: [
+            IconButton(
+              tooltip: 'Share',
+              icon: const Icon(Icons.share_outlined),
+              onPressed: () => shareLink(context,
+                  title: widget.preview?.title ?? 'StreamVerse',
+                  archiveId: widget.identifier),
+            ),
+          ],
           flexibleSpace: FlexibleSpaceBar(
             background: Stack(
               fit: StackFit.expand,
