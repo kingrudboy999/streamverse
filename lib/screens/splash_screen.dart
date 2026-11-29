@@ -85,11 +85,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                           width: 104,
                           height: 104,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [kAccent, Color(0xFFB00710)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
+                            gradient: kBrandGradient,
                             borderRadius: BorderRadius.circular(26),
                             boxShadow: [
                               BoxShadow(
