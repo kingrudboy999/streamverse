@@ -16,12 +16,13 @@ Future<void> showEpisodeSources(BuildContext context, String showName, TvEpisode
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
     builder: (_) => _SourcesSheet(
-      heading: '${ep.name}',
+      heading: ep.name,
       subheading: 'S${ep.season} · E${ep.number}',
       image: ep.image,
       summary: ep.summary,
       future: SourceResolver().resolveEpisode(showName, ep.season, ep.number),
       playTitle: '$showName — S${ep.season}E${ep.number}',
+      searchTitle: showName,
     ),
   );
 }
@@ -40,6 +41,7 @@ Future<void> showTitleSources(BuildContext context, String title, {int? year, St
       summary: null,
       future: SourceResolver().resolveTitle(title, year: year),
       playTitle: title,
+      searchTitle: title,
     ),
   );
 }
@@ -51,6 +53,7 @@ class _SourcesSheet extends StatelessWidget {
   final String? summary;
   final Future<List<ResolvedSource>> future;
   final String playTitle;
+  final String searchTitle;
 
   const _SourcesSheet({
     required this.heading,
@@ -59,6 +62,7 @@ class _SourcesSheet extends StatelessWidget {
     required this.summary,
     required this.future,
     required this.playTitle,
+    required this.searchTitle,
   });
 
   @override
@@ -187,6 +191,16 @@ class _SourcesSheet extends StatelessWidget {
           const SizedBox(height: 14),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kAccent),
+            onPressed: () => launchUrl(
+              Uri.parse('https://www.justwatch.com/us/search?q=${Uri.encodeQueryComponent(searchTitle)}'),
+              webOnlyWindowName: '_blank',
+              mode: LaunchMode.externalApplication,
+            ),
+            icon: const Icon(Icons.travel_explore),
+            label: const Text('Where to watch (legal)'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const AdminScreen()),
             ),
