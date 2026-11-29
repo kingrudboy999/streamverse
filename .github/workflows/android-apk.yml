@@ -33,8 +33,75 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <application#' "$M"
           sed -i 's/android:label="streamverse"/android:label="StreamVerse"/' "$M"
+          # Enable Picture-in-Picture on the main activity.
+          sed -i 's#android:name=".MainActivity"#android:name=".MainActivity"\n            android:supportsPictureInPicture="true"\n            android:resizeableActivity="true"#' "$M"
           echo "----- manifest -----"
           cat "$M"
+
+      - name: Configure Android Picture-in-Picture
+        run: |
+          KDIR=android/app/src/main/kotlin/app/streamverse
+          mkdir -p "$KDIR"
+          cat > "$KDIR/MainActivity.kt" <<'EOF'
+          package app.streamverse
+
+          import android.app.PictureInPictureParams
+          import android.content.res.Configuration
+          import android.os.Build
+          import android.util.Rational
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          class MainActivity : FlutterActivity() {
+              private val channelName = "streamverse/pip"
+              private var pipAllowed = false
+              private var channel: MethodChannel? = null
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+                  channel!!.setMethodCallHandler { call, result ->
+                      when (call.method) {
+                          "setAllowed" -> {
+                              pipAllowed = (call.arguments as? Boolean) ?: false
+                              result.success(null)
+                          }
+                          "enter" -> result.success(enterPip())
+                          else -> result.notImplemented()
+                      }
+                  }
+              }
+
+              private fun enterPip(): Boolean {
+                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+                  return try {
+                      val params = PictureInPictureParams.Builder()
+                          .setAspectRatio(Rational(16, 9))
+                          .build()
+                      enterPictureInPictureMode(params)
+                  } catch (e: Exception) {
+                      false
+                  }
+              }
+
+              override fun onUserLeaveHint() {
+                  super.onUserLeaveHint()
+                  if (pipAllowed) enterPip()
+              }
+
+              override fun onPictureInPictureModeChanged(
+                  isInPictureInPictureMode: Boolean,
+                  newConfig: Configuration
+              ) {
+                  super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+                  channel?.invokeMethod("pipChanged", isInPictureInPictureMode)
+              }
+          }
+          EOF
+          # Remove any Java MainActivity that flutter may have generated.
+          find android/app/src/main/java -name 'MainActivity.java' -delete 2>/dev/null || true
+          echo "----- MainActivity.kt -----"; cat "$KDIR/MainActivity.kt"
 
       - name: Force compileSdk 36 for app + all plugin subprojects
         run: |

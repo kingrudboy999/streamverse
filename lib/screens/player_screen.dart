@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 
 import '../models/video_quality.dart';
 import '../personalization.dart';
+import '../pip_android.dart';
 import '../player/pip.dart';
 import '../theme.dart';
 
@@ -62,6 +63,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     _currentUrl = widget.url;
+    AndroidPip.setAllowed(true); // enable auto-PiP on home-swipe
     _loadSubtitles();
     _init(resumeFromSaved: true);
   }
@@ -179,6 +181,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void dispose() {
     _saveTimer?.cancel();
     if (_tracking && (_vp?.value.isInitialized ?? false)) _saveProgress();
+    AndroidPip.setAllowed(false);
     _chewie?.dispose();
     _vp?.dispose();
     super.dispose();
@@ -190,6 +193,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _pip() async {
+    if (AndroidPip.supported) {
+      final ok = await AndroidPip.enter();
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'Enable Picture-in-Picture for StreamVerse in your phone settings.')),
+        );
+      }
+      return;
+    }
     try {
       await enterPip();
     } catch (_) {
@@ -230,13 +244,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: AndroidPip.inPip,
+      builder: (context, inPip, _) => inPip ? _pipView() : _fullView(context),
+    );
+  }
+
+  /// Pure video filling the floating PiP window — no app bar or controls.
+  Widget _pipView() {
+    final vp = _vp;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Center(
+        child: (vp != null && vp.value.isInitialized)
+            ? AspectRatio(
+                aspectRatio: vp.value.aspectRatio == 0 ? 16 / 9 : vp.value.aspectRatio,
+                child: VideoPlayer(vp),
+              )
+            : const SizedBox.shrink(),
+      ),
+    );
+  }
+
+  Widget _fullView(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          if (pipSupported)
+          if (pipSupported || AndroidPip.supported)
             IconButton(
               tooltip: 'Picture-in-picture',
               icon: const Icon(Icons.picture_in_picture_alt_outlined),
