@@ -2,16 +2,24 @@ import 'package:flutter/material.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 
+import '../cinemeta.dart';
 import '../free_movies/custom_catalog.dart';
 import '../free_movies/free_movie.dart';
+import '../itunes.dart';
+import '../jikan.dart';
 import '../library.dart';
 import '../services/archive_service.dart';
 import '../personalization.dart';
 import '../theme.dart';
+import '../tvmaze.dart';
+import '../widgets/anime_widgets.dart';
+import '../widgets/cine_widgets.dart';
 import '../widgets/content_row.dart';
+import '../widgets/current_widgets.dart';
 import '../widgets/hero_carousel.dart';
 import '../widgets/library_row.dart';
 import '../widgets/personalization_widgets.dart';
+import '../widgets/tv_widgets.dart';
 import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
@@ -33,6 +41,10 @@ class HomeScreen extends StatelessWidget {
     final archive = ArchiveService();
     final library = LibraryService();
     final wiki = WikimediaService();
+    final itunes = ItunesService();
+    final jikan = JikanService();
+    final cine = CinemetaService();
+    final tv = TvmazeService();
     return Scaffold(
       extendBodyBehindAppBar: false,
       appBar: AppBar(
@@ -105,20 +117,31 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 8),
           const _ContinueRow(),
           const _WatchlistRow(),
-          // Your own uploads (custom catalogue) lead the feed.
+          // Your own uploads lead the feed.
           const _CustomCatalogRow(),
-          // Full movies — public-domain classics & archive feeds, all playable
-          // & downloadable in-app.
+          // New & trending (current releases) mixed with the free full-movie
+          // library — an endless home of movies.
+          CurrentRow(title: 'New & Trending Movies', genre: null, service: itunes),
+          CineRow(title: 'Popular Movies', loader: () => cine.top('movie')),
           const _FreeMoviesRow(),
+          AnimeRow(title: 'Trending Anime', loader: jikan.top),
           ContentRow(title: 'Popular Full Movies',
               query: 'collection:(feature_films) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
+          CurrentRow(title: 'Action & Adventure', genre: 4401, service: itunes),
           ContentRow(title: 'Cartoons & Animation',
               query: 'collection:(animationandcartoons) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
+          CurrentRow(title: 'Comedy', genre: 4404, service: itunes),
+          CineRow(title: 'Popular Series', loader: () => cine.top('series')),
+          TvShowRow(title: 'Top Rated Shows', loader: tv.topRated),
+          CurrentRow(title: 'Drama', genre: 4406, service: itunes),
           ContentRow(title: 'Sci-Fi & Horror',
               query: 'collection:(SciFi_Horror) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
+          CurrentRow(title: 'Sci-Fi & Fantasy', genre: 4413, service: itunes),
+          AnimeRow(title: 'Anime This Season', loader: jikan.seasonNow),
+          CurrentRow(title: 'Horror & Thriller', genre: 4408, service: itunes),
           ContentRow(title: 'Action & Martial Arts',
               query: '(kung fu OR martial arts OR action) AND collection:(feature_films) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
@@ -126,6 +149,7 @@ class HomeScreen extends StatelessWidget {
           ContentRow(title: 'Classic TV',
               query: 'collection:(classic_tv) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
+          TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
           ContentRow(title: 'Film Noir',
               query: 'collection:(Film_Noir) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
