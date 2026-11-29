@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../cinemeta.dart';
+import '../free_movies/free_movie.dart';
 import '../itunes.dart';
 import '../jikan.dart';
 import '../library.dart';
@@ -20,6 +21,8 @@ import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
 import 'downloads_screen.dart';
+import 'free_movie_detail_screen.dart';
+import 'free_movies_screen.dart';
 import 'my_stuff_screen.dart';
 import 'player_screen.dart';
 import 'providers_screen.dart';
@@ -110,6 +113,7 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 8),
           const _ContinueRow(),
           const _WatchlistRow(),
+          const _FreeMoviesRow(),
           // One blended catalogue — free-to-play and catalogue titles interleaved.
           CineRow(title: 'Trending Movies', loader: () => cine.top('movie')),
           ContentRow(title: 'Popular Right Now',
@@ -341,6 +345,90 @@ class _WatchlistRowState extends State<_WatchlistRow> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Free, instantly playable & downloadable public-domain movies.
+class _FreeMoviesRow extends StatelessWidget {
+  const _FreeMoviesRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final movies = FreeMoviesCatalog.featured;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: Row(
+            children: [
+              const Icon(Icons.download_for_offline, color: kAccent, size: 22),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('Free Movies — watch & download',
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white)),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const FreeMoviesScreen()),
+                ),
+                child: const Text('See all', style: TextStyle(color: kAccent)),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 234,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: movies.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final m = movies[i];
+              return GestureDetector(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => FreeMovieDetailScreen(movie: m)),
+                ),
+                child: SizedBox(
+                  width: 132,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: Image.network(
+                            m.posterDisplay,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                Container(color: kSurfaceAlt),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(m.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12.5, height: 1.2, color: Colors.white)),
+                      Text(m.year,
+                          style: const TextStyle(fontSize: 11, color: kMuted)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
     );
   }
 }

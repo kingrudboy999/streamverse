@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import 'downloads_screen.dart';
+import 'free_movies_screen.dart';
 import 'home_screen.dart';
 import 'my_stuff_screen.dart';
 import 'profile_screen.dart';
-import 'search_screen.dart';
 
 /// Premium app shell: persistent bottom navigation (mobile-first, adapts to
 /// wide screens) wrapping the main sections.
@@ -26,7 +26,7 @@ class _MainShellState extends State<MainShell> {
       case 0:
         return const HomeScreen();
       case 1:
-        return const SearchScreen();
+        return const FreeMoviesScreen();
       case 2:
         return const DownloadsScreen();
       case 3:
