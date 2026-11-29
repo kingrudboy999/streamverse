@@ -168,6 +168,26 @@ class LibraryService {
     });
   }
 
+  Future<void> updateMovie(String id,
+      {String? title, int? year, String? genre, String? description}) async {
+    final patch = <String, dynamic>{};
+    if (title != null) patch['title'] = title;
+    if (year != null) patch['year'] = year;
+    if (genre != null) patch['genre'] = genre;
+    if (description != null) patch['description'] = description;
+    if (patch.isEmpty) return;
+    await _sb.from('movies').update(patch).eq('id', id);
+  }
+
+  Future<void> deleteMovie(String id) async {
+    await _sb.from('episodes').delete().eq('movie_id', id);
+    await _sb.from('movies').delete().eq('id', id);
+  }
+
+  Future<void> deleteEpisode(String id) async {
+    await _sb.from('episodes').delete().eq('id', id);
+  }
+
   Future<List<LibraryEpisode>> listEpisodes(String movieId) async {
     final rows = await _sb
         .from('episodes')

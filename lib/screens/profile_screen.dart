@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../personalization.dart';
 import '../theme.dart';
+import 'admin_dashboard_screen.dart';
 import 'admin_screen.dart';
 import 'categories_screen.dart';
 import 'collections_screen.dart';
@@ -73,6 +74,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               () => _open(const CollectionsScreen())),
           _tile(Icons.cloud_upload_outlined, 'My Library', 'Upload & manage your own content',
               () => _open(const AdminScreen())),
+          _tile(Icons.admin_panel_settings_outlined, 'Admin Dashboard',
+              'Content management, moderation & insights',
+              () => _open(const AdminDashboardScreen())),
           _tile(Icons.hub_outlined, 'Connected Providers', 'See every connected source',
               () => _open(const ProvidersScreen())),
           _tile(Icons.settings_outlined, 'Settings', 'Account, legal & app info',
