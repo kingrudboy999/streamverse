@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../custom_sources/store.dart';
 import '../downloads/download_actions.dart';
+import '../free_movies/custom_catalog.dart';
 import '../free_movies/free_movie.dart';
 import '../itunes.dart';
 import '../personalization.dart';
@@ -11,12 +11,10 @@ import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
 import 'player_screen.dart';
 
-/// Movie detail with automatic release-status handling:
-/// - NOT YET OUT  → trailer preview only, download hidden, countdown badge.
-/// - OUT NOW      → Watch + Download unlocked, resolved in order:
-///     A) full public-domain .mp4 (Internet Archive),
-///     B) commercial: preview .m4v player + download + provider deep-links,
-///     C) a user-pasted .mp4/.m3u8 source ("Connect a source").
+/// Movie detail with in-app full-movie playback & download only.
+/// Shows OUT NOW / NOT YET OUT, then resolves a full .mp4 from (in order) a
+/// user-connected source, your custom catalogue, or the public-domain archive —
+/// surfaced as "Watch Full Movie" + "Download Full Movie (.mp4)".
 class CurrentDetailScreen extends StatefulWidget {
   final CurrentMovie movie;
   const CurrentDetailScreen({super.key, required this.movie});
@@ -33,13 +31,14 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
   bool _loadingDetail = true;
 
   bool _resolving = false;
-  FreeMovie? _pdMatch; // Step A
-  String? _customUrl; // Step C
   bool _resolvedOnce = false;
+  FreeMovie? _fullMovie; // from custom catalogue or public-domain archive
+  String? _customUrl; // user-connected source
 
   CurrentMovie get m => widget.movie;
   String get _title => _d?.title ?? m.title;
   String get _poster => _d?.posterUrl ?? m.posterUrl;
+  bool get _hasFull => _customUrl != null || _fullMovie != null;
 
   @override
   void initState() {
@@ -59,51 +58,62 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
       _customUrl = custom;
       _loadingDetail = false;
     });
-    // Only resolve full/preview sources for released titles.
-    if (_isReleased) _resolveSources();
+    _resolveSources();
   }
 
   bool get _isReleased {
     final d = _d;
     if (d != null) return d.isReleased;
-    // No lookup yet: fall back to the summary year.
     final y = int.tryParse(m.year ?? '');
     if (y == null) return true;
     return y <= DateTime.now().year;
   }
 
+  String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
+
+  bool _match(FreeMovie x, String want) {
+    final t = _norm(x.title);
+    return t.contains(want) || want.contains(t);
+  }
+
   Future<void> _resolveSources() async {
-    if (_resolvedOnce) return;
+    if (_resolvedOnce || _customUrl != null) return;
     _resolvedOnce = true;
     setState(() => _resolving = true);
-    FreeMovie? pd;
+    FreeMovie? found;
+    final want = _norm(_title);
     try {
-      final matches = await _catalog.searchPublicDomain(_title, rows: 4);
-      final want = _norm(_title);
-      pd = matches.where((x) {
-        final t = _norm(x.title);
-        return t.contains(want) || want.contains(t);
-      }).cast<FreeMovie?>().firstWhere((_) => true, orElse: () => null);
+      final custom = await CustomCatalog().search(_title);
+      for (final x in custom) {
+        if (_match(x, want)) {
+          found = x;
+          break;
+        }
+      }
+      if (found == null) {
+        final pd = await _catalog.searchPublicDomain(_title, rows: 4);
+        for (final x in pd) {
+          if (_match(x, want)) {
+            found = x;
+            break;
+          }
+        }
+      }
     } catch (_) {}
     if (!mounted) return;
     setState(() {
-      _pdMatch = pd;
+      _fullMovie = found;
       _resolving = false;
     });
   }
 
-  String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
-
   // ---- actions ----------------------------------------------------------
 
-  Future<void> _open(String url) => launchUrl(Uri.parse(url),
-      webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication);
-
-  void _play(String url, String title, {String? downloadLink}) {
+  void _play(String url, {String? downloadLink}) {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PlayerScreen(
         url: url,
-        title: title,
+        title: _title,
         downloadLink: downloadLink,
         track: true,
         trackKind: 'current',
@@ -112,27 +122,41 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
     ));
   }
 
-  Future<void> _watchFullMovie() async {
-    final pd = _pdMatch;
-    if (pd == null) return;
+  void _snack(String msg) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
+  Future<void> _watchFull() async {
+    if (_customUrl != null) {
+      _play(_customUrl!, downloadLink: _customUrl!.contains('.mp4') ? _customUrl : null);
+      return;
+    }
+    final full = _fullMovie;
+    if (full == null) return;
     setState(() => _resolving = true);
     try {
-      final src = await _catalog.resolve(pd);
+      final src = await _catalog.resolve(full);
       if (!mounted) return;
-      _play(src.streamUrl, _title, downloadLink: src.downloadUrl);
+      _play(src.streamUrl, downloadLink: src.downloadUrl);
     } catch (_) {
-      _snack('Could not open this title.');
+      _snack('Could not open this movie.');
     } finally {
       if (mounted) setState(() => _resolving = false);
     }
   }
 
-  Future<void> _downloadFullMovie() async {
-    final pd = _pdMatch;
-    if (pd == null) return;
+  Future<void> _downloadFull() async {
+    if (_customUrl != null) {
+      await startDownload(context, _customUrl!, '$_title.mp4', poster: _poster);
+      return;
+    }
+    final full = _fullMovie;
+    if (full == null) return;
     setState(() => _resolving = true);
     try {
-      final src = await _catalog.resolve(pd);
+      final src = await _catalog.resolve(full);
       if (!mounted) return;
       await startDownload(context, src.downloadUrl, '$_title.mp4', poster: _poster);
     } catch (_) {
@@ -142,40 +166,20 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
     }
   }
 
-  void _playCustom() {
-    final u = _customUrl;
-    if (u == null) return;
-    _play(u, _title, downloadLink: u.endsWith('.mp4') ? u : null);
-  }
-
-  Future<void> _downloadCustom() async {
-    final u = _customUrl;
-    if (u == null) return;
-    await startDownload(context, u, '$_title.mp4', poster: _poster);
-  }
-
-  void _snack(String msg) {
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(msg)));
-    }
-  }
-
   Future<void> _connectSource() async {
     final controller = TextEditingController(text: _customUrl ?? '');
     final url = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: kSurface,
-        title: const Text('Connect a source',
-            style: TextStyle(color: Colors.white)),
+        title: const Text('Connect a source', style: TextStyle(color: Colors.white)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Paste a direct .mp4 or .m3u8 link for this title. '
-              'It is saved on your device and streamable / downloadable here.',
+              'Paste a direct .mp4 or .m3u8 link for this title. It is saved on '
+              'your device and plays / downloads as the full movie here.',
               style: TextStyle(color: kMuted, fontSize: 12.5),
             ),
             const SizedBox(height: 12),
@@ -196,10 +200,7 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: kAccent),
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
@@ -210,8 +211,7 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
     );
     if (url == null || url.isEmpty) return;
     final lower = url.toLowerCase();
-    if (!lower.startsWith('http') ||
-        !(lower.contains('.mp4') || lower.contains('.m3u8'))) {
+    if (!lower.startsWith('http') || !(lower.contains('.mp4') || lower.contains('.m3u8'))) {
       _snack('Please paste a direct .mp4 or .m3u8 link.');
       return;
     }
@@ -291,10 +291,8 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
                     runSpacing: 6,
                     children: [
                       if ((d?.year ?? m.year) != null) _chip((d?.year ?? m.year)!),
-                      if ((d?.genre ?? m.genre) != null)
-                        _chip((d?.genre ?? m.genre)!),
-                      if (d?.rating != null && d!.rating!.isNotEmpty)
-                        _chip(d.rating!),
+                      if ((d?.genre ?? m.genre) != null) _chip((d?.genre ?? m.genre)!),
+                      if (d?.rating != null && d!.rating!.isNotEmpty) _chip(d.rating!),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -303,14 +301,12 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
                       padding: EdgeInsets.symmetric(vertical: 8),
                       child: LinearProgressIndicator(minHeight: 2),
                     ),
-                  _actionBar(released),
+                  _actionBar(),
                   if (d?.description != null) ...[
                     const SizedBox(height: 18),
                     Text(d!.description!,
                         style: const TextStyle(
-                            color: Color(0xFFCFCFD6),
-                            height: 1.45,
-                            fontSize: 14)),
+                            color: Color(0xFFCFCFD6), height: 1.45, fontSize: 14)),
                   ],
                 ],
               ),
@@ -363,154 +359,56 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
     );
   }
 
-  Widget _actionBar(bool released) {
-    final trailer = _d?.trailerUrl;
-
-    // NOT YET OUT → trailer only, no download.
-    if (!released) {
-      return Row(children: [
-        Expanded(
-          child: _btn(
-            label: 'Watch Trailer',
-            icon: Icons.play_arrow,
-            primary: true,
-            onTap: trailer == null
-                ? null
-                : () => _play(trailer, '$_title — Trailer'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(child: _appleBtn()),
-      ]);
-    }
-
-    // OUT NOW. Resolve order: custom → public-domain → commercial preview.
+  Widget _actionBar() {
     final busy = _resolving;
-
-    if (_customUrl != null) {
-      final canDownload = _customUrl!.toLowerCase().contains('.mp4');
-      return Column(children: [
-        Row(children: [
-          Expanded(
-            child: _btn(
-                label: 'Watch',
-                icon: Icons.play_arrow,
-                primary: true,
-                onTap: _playCustom),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _btn(
-              label: 'Download',
-              icon: Icons.download,
-              accent: true,
-              onTap: canDownload ? _downloadCustom : null,
-            ),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        _connectBtn(connected: true),
-      ]);
-    }
-
-    if (busy && _pdMatch == null) {
-      return Row(children: [
-        Expanded(
-          child: _btn(label: 'Finding sources…', icon: Icons.sync, onTap: null, spinner: true),
-        ),
-      ]);
-    }
-
-    if (_pdMatch != null) {
-      // Step A — full public-domain movie.
-      return Column(children: [
-        Row(children: [
-          Expanded(
-            child: _btn(
-                label: 'Watch Full Movie',
-                icon: Icons.play_arrow,
-                primary: true,
-                spinner: busy,
-                onTap: busy ? null : _watchFullMovie),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _btn(
-                label: 'Download (.mp4)',
-                icon: Icons.download,
-                accent: true,
-                onTap: busy ? null : _downloadFullMovie),
-          ),
-        ]),
-        const SizedBox(height: 10),
-        _connectBtn(),
-      ]);
-    }
-
-    // Step B — commercial release: preview + download preview + providers.
+    final canPlay = _hasFull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(children: [
           Expanded(
             child: _btn(
-              label: 'Watch Preview',
+              label: 'Watch Full Movie',
               icon: Icons.play_arrow,
               primary: true,
-              onTap: trailer == null
-                  ? null
-                  : () => _play(trailer, '$_title — Preview'),
+              spinner: busy && canPlay,
+              onTap: busy || !canPlay ? null : _watchFull,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: _btn(
-              label: 'Download Preview',
+              label: 'Download Full Movie',
               icon: Icons.download,
               accent: true,
-              onTap: trailer == null
-                  ? null
-                  : () => startDownload(context, trailer,
-                      '$_title (Preview).mp4', poster: _poster),
+              onTap: busy || !canPlay ? null : _downloadFull,
             ),
           ),
         ]),
-        const SizedBox(height: 16),
-        const Text('Stream / Download full movie on:',
-            style: TextStyle(
-                color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
         const SizedBox(height: 10),
-        _providerButtons(),
-        const SizedBox(height: 12),
-        _connectBtn(),
-      ],
-    );
-  }
-
-  Widget _providerButtons() {
-    final t = Uri.encodeQueryComponent(_title);
-    final providers = <_Prov>[
-      _Prov('Apple TV', _d?.appleUrl ?? m.appleUrl ?? 'https://tv.apple.com/search?term=$t'),
-      _Prov('YouTube Movies', 'https://www.youtube.com/results?search_query=$t+full+movie'),
-      _Prov('Netflix', 'https://www.netflix.com/search?q=$t'),
-      _Prov('Prime Video', 'https://www.primevideo.com/search/?phrase=$t'),
-      _Prov('Showmax', 'https://www.showmax.com/eng/search?q=$t'),
-    ];
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final p in providers)
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: kSurfaceAlt),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        if (!canPlay && busy)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 4),
+            child: Row(children: [
+              SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: kMuted)),
+              SizedBox(width: 8),
+              Text('Finding the full movie…',
+                  style: TextStyle(color: kMuted, fontSize: 12.5)),
+            ]),
+          )
+        else if (!canPlay)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 6),
+            child: Text(
+              'Full movie not available in-app yet. Connect a direct .mp4 source '
+              'below to watch & download it here.',
+              style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.4),
             ),
-            onPressed: () => _open(p.url),
-            icon: const Icon(Icons.open_in_new, size: 16),
-            label: Text(p.name),
           ),
+        _connectBtn(connected: _customUrl != null),
       ],
     );
   }
@@ -528,15 +426,6 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
         icon: Icon(connected ? Icons.link : Icons.add_link, size: 18),
         label: Text(connected ? 'Source connected — edit' : '+ Connect a source'),
       ),
-    );
-  }
-
-  Widget _appleBtn() {
-    final link = _d?.appleUrl ?? m.appleUrl;
-    return _btn(
-      label: 'Apple TV',
-      icon: Icons.open_in_new,
-      onTap: link == null ? null : () => _open(link),
     );
   }
 
@@ -558,6 +447,8 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
       style: FilledButton.styleFrom(
         backgroundColor: bg,
         foregroundColor: fg,
+        disabledBackgroundColor: kSurfaceAlt,
+        disabledForegroundColor: kMuted,
         padding: const EdgeInsets.symmetric(vertical: 14),
       ),
       onPressed: onTap,
@@ -576,10 +467,7 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
 
   Widget _badge(String text, Color color) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(6),
-        ),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
         child: Text(text,
             style: const TextStyle(
                 color: Colors.white,
@@ -590,18 +478,9 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
 
   Widget _chip(String text, {Color color = kSurfaceAlt}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(5),
-        ),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(5)),
         child: Text(text,
             style: const TextStyle(
                 fontSize: 12, color: Colors.white, fontWeight: FontWeight.w600)),
       );
-}
-
-class _Prov {
-  final String name;
-  final String url;
-  const _Prov(this.name, this.url);
 }

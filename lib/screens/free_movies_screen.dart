@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../free_movies/free_movie.dart';
 import '../theme.dart';
 import 'free_movie_detail_screen.dart';
-import 'global_search_screen.dart';
+import 'search_screen.dart';
 
 /// Free Movies catalog: category tabs (All / Anime / Chinese / Korean), each
 /// with a verified featured set of instantly-playable public-domain titles
@@ -25,7 +25,7 @@ class FreeMoviesScreen extends StatelessWidget {
               tooltip: 'Global search & upcoming',
               icon: const Icon(Icons.travel_explore),
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
+                MaterialPageRoute(builder: (_) => const SearchScreen()),
               ),
             ),
             const SizedBox(width: 4),

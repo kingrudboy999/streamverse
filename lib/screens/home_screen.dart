@@ -1,22 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../cinemeta.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+
+import '../free_movies/custom_catalog.dart';
 import '../free_movies/free_movie.dart';
-import '../itunes.dart';
-import '../jikan.dart';
 import '../library.dart';
 import '../services/archive_service.dart';
 import '../personalization.dart';
 import '../theme.dart';
-import '../tvmaze.dart';
-import '../widgets/anime_widgets.dart';
-import '../widgets/cine_widgets.dart';
 import '../widgets/content_row.dart';
-import '../widgets/current_widgets.dart';
 import '../widgets/hero_carousel.dart';
 import '../widgets/library_row.dart';
 import '../widgets/personalization_widgets.dart';
-import '../widgets/tv_widgets.dart';
 import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
@@ -26,7 +21,7 @@ import 'free_movies_screen.dart';
 import 'my_stuff_screen.dart';
 import 'player_screen.dart';
 import 'providers_screen.dart';
-import 'global_search_screen.dart';
+import 'search_screen.dart';
 
 /// Landing screen: a current-movies hero + rows (Apple feeds) on top, then the
 /// free, downloadable public-domain library below.
@@ -36,12 +31,8 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final archive = ArchiveService();
-    final itunes = ItunesService();
     final library = LibraryService();
-    final tv = TvmazeService();
     final wiki = WikimediaService();
-    final jikan = JikanService();
-    final cine = CinemetaService();
     return Scaffold(
       extendBodyBehindAppBar: false,
       appBar: AppBar(
@@ -70,10 +61,10 @@ class HomeScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            tooltip: 'Search worldwide & upcoming',
+            tooltip: 'Search full movies',
             icon: const Icon(Icons.search, size: 26),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
+              MaterialPageRoute(builder: (_) => const SearchScreen()),
             ),
           ),
           IconButton(
@@ -110,40 +101,39 @@ class HomeScreen extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          HeroCarousel(itunes: itunes, jikan: jikan),
+          const HeroCarousel(),
           const SizedBox(height: 8),
           const _ContinueRow(),
           const _WatchlistRow(),
-          // Current / new releases lead the feed.
-          CurrentRow(title: 'New & Trending Movies', genre: null, service: itunes),
-          CineRow(title: 'Popular Movies', loader: () => cine.top('movie')),
-          AnimeRow(title: 'Trending Anime', loader: jikan.top),
-          CurrentRow(title: 'Action & Adventure', genre: 4401, service: itunes),
-          CineRow(title: 'Popular Series', loader: () => cine.top('series')),
-          CurrentRow(title: 'Comedy', genre: 4404, service: itunes),
-          TvShowRow(title: 'Top Rated Shows', loader: tv.topRated),
-          CurrentRow(title: 'Drama', genre: 4406, service: itunes),
-          CurrentRow(title: 'Sci-Fi & Fantasy', genre: 4413, service: itunes),
-          AnimeRow(title: 'Anime This Season', loader: jikan.seasonNow),
-          CurrentRow(title: 'Horror & Thriller', genre: 4408, service: itunes),
-          TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
-          // Free to watch & download (public-domain classics) further down.
+          // Your own uploads (custom catalogue) lead the feed.
+          const _CustomCatalogRow(),
+          // Full movies — public-domain classics & archive feeds, all playable
+          // & downloadable in-app.
           const _FreeMoviesRow(),
-          ContentRow(title: 'Free Feature Films',
+          ContentRow(title: 'Popular Full Movies',
               query: 'collection:(feature_films) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
-          ContentRow(title: 'Free Cartoons & Animation',
+          ContentRow(title: 'Cartoons & Animation',
               query: 'collection:(animationandcartoons) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
-          ContentRow(title: 'Free Sci-Fi & Horror',
+          ContentRow(title: 'Sci-Fi & Horror',
               query: 'collection:(SciFi_Horror) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
+          ContentRow(title: 'Action & Martial Arts',
+              query: '(kung fu OR martial arts OR action) AND collection:(feature_films) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
           LibraryRow(service: library),
-          ContentRow(title: 'Classic TV (Free)',
+          ContentRow(title: 'Classic TV',
               query: 'collection:(classic_tv) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
-          ContentRow(title: 'Film Noir (Free)',
+          ContentRow(title: 'Film Noir',
               query: 'collection:(Film_Noir) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
+          ContentRow(title: 'Westerns',
+              query: '(western) AND collection:(feature_films) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
+          ContentRow(title: 'Silent Era',
+              query: 'collection:(silent_films) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
           WikiRow(title: 'Hidden Gems', query: 'feature film', service: wiki),
           const _Footer(),
@@ -419,6 +409,94 @@ class _FreeMoviesRow extends StatelessWidget {
         ),
         const SizedBox(height: 10),
       ],
+    );
+  }
+}
+
+/// Your own uploaded full movies from CUSTOM_CATALOG_URL (catalog.json).
+class _CustomCatalogRow extends StatefulWidget {
+  const _CustomCatalogRow();
+
+  @override
+  State<_CustomCatalogRow> createState() => _CustomCatalogRowState();
+}
+
+class _CustomCatalogRowState extends State<_CustomCatalogRow> {
+  late final Future<List<FreeMovie>> _future = CustomCatalog().fetch();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<FreeMovie>>(
+      future: _future,
+      builder: (context, snap) {
+        final items = snap.data ?? const [];
+        if (items.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Row(children: [
+                Icon(Icons.video_library, color: kAccent, size: 22),
+                SizedBox(width: 8),
+                Text('My Catalog',
+                    style: TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+              ]),
+            ),
+            SizedBox(
+              height: 234,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) {
+                  final m = items[i];
+                  return GestureDetector(
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => FreeMovieDetailScreen(movie: m))),
+                    child: SizedBox(
+                      width: 132,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: AspectRatio(
+                              aspectRatio: 2 / 3,
+                              child: m.poster.isEmpty
+                                  ? Container(color: kSurfaceAlt, child: const Icon(Icons.movie, color: kMuted))
+                                  : CachedNetworkImage(
+                                      imageUrl: m.poster,
+                                      fit: BoxFit.cover,
+                                      placeholder: (_, __) => Container(color: kSurfaceAlt),
+                                      errorWidget: (_, __, ___) => Container(
+                                          color: kSurfaceAlt,
+                                          child: const Icon(Icons.movie, color: kMuted)),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(m.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 12.5, height: 1.2, color: Colors.white)),
+                          if (m.year.isNotEmpty)
+                            Text(m.year,
+                                style: const TextStyle(fontSize: 11, color: kMuted)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        );
+      },
     );
   }
 }

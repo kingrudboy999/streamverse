@@ -3,29 +3,19 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../free_movies/custom_catalog.dart';
 import '../free_movies/free_movie.dart';
-import '../itunes.dart';
-import '../jikan.dart';
-import '../screens/anime_detail_screen.dart';
-import '../screens/current_detail_screen.dart';
 import '../screens/free_movie_detail_screen.dart';
 import '../theme.dart';
 
-/// A single entry in the hero carousel, normalised across providers so movies
-/// and anime can be interleaved into one infinite strip.
+/// One entry in the hero carousel.
 class BannerItem {
   final String title;
   final String poster;
   final String badge;
   final String? subtitle;
-
-  /// Lazily resolves a short, legal preview clip (muted autoplay) — or null
-  /// when only a poster is available (then the slide uses a slow Ken-Burns pan).
   final Future<String?> Function() resolvePreview;
-
-  /// Opens the correct detail screen for this item.
   final void Function(BuildContext context) open;
-
   const BannerItem({
     required this.title,
     required this.poster,
@@ -36,22 +26,20 @@ class BannerItem {
   });
 }
 
-/// An endlessly-scrolling hero banner. It auto-advances forever (true infinite
-/// scroll), mixes genres (action / drama / horror / sci-fi / comedy / anime),
-/// and the active slide plays a muted preview automatically — no tap required.
+/// Infinite full-movie hero: mixes your custom catalogue + public-domain
+/// classics, auto-plays the real .mp4 muted, holds each 20s, and opens the
+/// full-movie Watch/Download page.
 class HeroCarousel extends StatefulWidget {
-  final ItunesService itunes;
-  final JikanService jikan;
-  const HeroCarousel({super.key, required this.itunes, required this.jikan});
+  const HeroCarousel({super.key});
 
   @override
   State<HeroCarousel> createState() => _HeroCarouselState();
 }
 
 class _HeroCarouselState extends State<HeroCarousel> {
-  // Start far from zero so the user can swipe backwards too.
   static const int _origin = 100000;
   final _controller = PageController(initialPage: _origin);
+  final _catalog = FreeMoviesCatalog();
   Timer? _timer;
   List<BannerItem> _items = const [];
   int _page = _origin;
@@ -61,22 +49,65 @@ class _HeroCarouselState extends State<HeroCarousel> {
   @override
   void initState() {
     super.initState();
-    // Seed instantly from the verified free catalogue so the banner is NEVER
-    // blank — even with no network. Richer provider content swaps in later.
     _items = _seedItems();
     _loaded = true;
     _startTimer();
     _load();
   }
 
+  String _mapBadge(String genre) {
+    final g = genre.toLowerCase();
+    if (g.contains('anime')) return 'ANIME';
+    if (g.contains('chinese')) return 'CHINESE';
+    if (g.contains('korean')) return 'KOREAN';
+    if (g.contains('horror') || g.contains('thriller')) return 'THRILLER';
+    if (g.contains('sci')) return 'SCI-FI';
+    if (g.contains('animation')) return 'ANIMATION';
+    if (g.contains('comedy')) return 'COMEDY';
+    if (g.contains('drama')) return 'DRAMA';
+    return 'FREE MOVIE';
+  }
+
+  BannerItem _fromFree(FreeMovie m) => BannerItem(
+        title: m.title,
+        poster: m.posterDisplay,
+        badge: _mapBadge(m.genre),
+        subtitle: [m.year, m.genre].where((e) => e.isNotEmpty).join('  •  '),
+        resolvePreview: () async {
+          try {
+            final s = await _catalog.resolve(m);
+            return s.streamUrl;
+          } catch (_) {
+            return null;
+          }
+        },
+        open: (context) => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => FreeMovieDetailScreen(movie: m)),
+        ),
+      );
+
   List<BannerItem> _seedItems() => [
         ...FreeMoviesCatalog.featured,
         ...FreeMoviesCatalog.featuredAnime,
+        ...FreeMoviesCatalog.featuredChinese,
+        ...FreeMoviesCatalog.featuredKorean,
       ].where((m) => m.poster.isNotEmpty).map(_fromFree).toList();
+
+  Future<void> _load() async {
+    try {
+      final custom = await CustomCatalog().fetch();
+      if (custom.isEmpty || !mounted) return;
+      // Custom titles lead the hero.
+      final items = [
+        ...custom.where((m) => m.poster.isNotEmpty).map(_fromFree),
+        ..._seedItems(),
+      ];
+      setState(() => _items = items);
+    } catch (_) {}
+  }
 
   void _startTimer() {
     if (_timer != null) return;
-    // Hold each slide 20s (preview looping) before advancing — loops forever.
     _timer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!mounted || !_controller.hasClients) return;
       _controller.nextPage(
@@ -84,132 +115,6 @@ class _HeroCarouselState extends State<HeroCarousel> {
         curve: Curves.easeInOut,
       );
     });
-  }
-
-  String _mapBadge(String? genre) {
-    final g = (genre ?? '').toLowerCase();
-    if (g.contains('action') || g.contains('adventure')) return 'ACTION';
-    if (g.contains('sci') || g.contains('fantasy')) return 'SCI-FI';
-    if (g.contains('horror') || g.contains('thriller')) return 'THRILLER';
-    if (g.contains('romance')) return 'ROMANCE';
-    if (g.contains('drama')) return 'DRAMA';
-    if (g.contains('comedy')) return 'COMEDY';
-    if (g.contains('crime')) return 'CRIME';
-    return genre == null ? 'FEATURED' : genre.toUpperCase();
-  }
-
-  BannerItem _fromMovie(CurrentMovie m) {
-    return BannerItem(
-      title: m.title,
-      poster: m.posterUrl,
-      badge: _mapBadge(m.genre),
-      subtitle: [m.year, m.genre].where((e) => e != null).join('  •  '),
-      resolvePreview: () async {
-        try {
-          final d = await widget.itunes.lookup(m.id);
-          return d.trailerUrl;
-        } catch (_) {
-          return null;
-        }
-      },
-      open: (context) => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => CurrentDetailScreen(movie: m)),
-      ),
-    );
-  }
-
-  BannerItem _fromAnime(Anime a) {
-    return BannerItem(
-      title: a.title,
-      poster: a.imageUrl ?? '',
-      badge: 'ANIME',
-      subtitle: [a.year, a.genres.isNotEmpty ? a.genres.first : null]
-          .where((e) => e != null)
-          .join('  •  '),
-      // Jikan only exposes YouTube trailers, which video_player can't take —
-      // these slides animate the poster instead.
-      resolvePreview: () async => null,
-      open: (context) => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => AnimeDetailScreen(anime: a)),
-      ),
-    );
-  }
-
-  /// Round-robin several lists so consecutive slides are different genres.
-  List<BannerItem> _interleave(List<List<BannerItem>> lists) {
-    final out = <BannerItem>[];
-    var added = true;
-    for (var i = 0; added; i++) {
-      added = false;
-      for (final l in lists) {
-        if (i < l.length) {
-          out.add(l[i]);
-          added = true;
-        }
-      }
-    }
-    return out;
-  }
-
-  // Each source is isolated: one failing feed must never empty the whole banner.
-  Future<List<CurrentMovie>> _safeFeed(int? genre) async {
-    try {
-      return await widget.itunes.feed(genre: genre, limit: 10);
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<List<Anime>> _safeAnime() async {
-    try {
-      return await widget.jikan.top();
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<void> _load() async {
-    List<BannerItem> items = const [];
-    try {
-      final results = await Future.wait([
-        _safeFeed(4401), // Action & Adventure
-        _safeFeed(4406), // Drama / romance
-        _safeFeed(4408), // Horror / thriller
-        _safeFeed(4413), // Sci-Fi & Fantasy
-        _safeFeed(4404), // Comedy
-      ]);
-      final anime = await _safeAnime();
-
-      List<BannerItem> pick<T>(List<T> list, BannerItem Function(T) map, int n) =>
-          list.take(n).map(map).where((b) => b.poster.isNotEmpty).toList();
-
-      final lanes = <List<BannerItem>>[
-        for (final r in results) pick(r, _fromMovie, 3),
-        pick(anime, _fromAnime, 3),
-      ];
-      items = _interleave(lanes);
-    } catch (_) {
-      items = const [];
-    }
-
-    // Only swap in the richer provider content if we actually got some;
-    // otherwise keep the instant free-catalogue seed from initState.
-    if (!mounted || items.isEmpty) return;
-    setState(() => _items = items);
-    _startTimer();
-  }
-
-  BannerItem _fromFree(FreeMovie m) {
-    return BannerItem(
-      title: m.title,
-      poster: m.posterDisplay,
-      badge: _mapBadge(m.genre.split(',').first),
-      subtitle: [m.year, m.genre].where((e) => e.isNotEmpty).join('  •  '),
-      resolvePreview: () async => null, // poster Ken-Burns; no trailer clip
-      open: (context) => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => FreeMovieDetailScreen(movie: m)),
-      ),
-    );
   }
 
   @override
@@ -229,10 +134,9 @@ class _HeroCarouselState extends State<HeroCarousel> {
   @override
   Widget build(BuildContext context) {
     final height = _heroHeight(context);
-    if (!_loaded) {
+    if (!_loaded || _items.isEmpty) {
       return SizedBox(height: height, child: Container(color: kSurface));
     }
-    if (_items.isEmpty) return const SizedBox.shrink();
     final count = _items.length;
     final activeIndex = _page % count;
 
@@ -252,7 +156,6 @@ class _HeroCarouselState extends State<HeroCarousel> {
               );
             },
           ),
-          // Mute / unmute the autoplaying preview.
           Positioned(
             top: 12,
             right: 12,
@@ -261,7 +164,6 @@ class _HeroCarouselState extends State<HeroCarousel> {
               onTap: () => setState(() => _muted = !_muted),
             ),
           ),
-          // Page indicators (windowed, since the strip is infinite).
           Positioned(
             bottom: 14,
             left: 0,
@@ -271,8 +173,8 @@ class _HeroCarouselState extends State<HeroCarousel> {
               children: List.generate(count > 7 ? 7 : count, (i) {
                 final base = (activeIndex ~/ 7) * 7;
                 final slot = base + i;
-                final active = slot == activeIndex;
                 if (slot >= count) return const SizedBox.shrink();
+                final active = slot == activeIndex;
                 return AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
                   margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -314,18 +216,13 @@ class _RoundIconButton extends StatelessWidget {
   }
 }
 
-/// One hero slide. When active it resolves + plays a muted looping preview;
-/// otherwise (or while loading, or for poster-only items) it shows the poster
-/// with a slow Ken-Burns zoom so there is always motion on screen.
+/// One hero slide — plays the real full-movie .mp4 muted while active, else a
+/// Ken-Burns poster.
 class _HeroSlide extends StatefulWidget {
   final BannerItem item;
   final bool isActive;
   final bool muted;
-  const _HeroSlide({
-    required this.item,
-    required this.isActive,
-    required this.muted,
-  });
+  const _HeroSlide({required this.item, required this.isActive, required this.muted});
 
   @override
   State<_HeroSlide> createState() => _HeroSlideState();
@@ -345,8 +242,6 @@ class _HeroSlideState extends State<_HeroSlide> {
   @override
   void didUpdateWidget(_HeroSlide old) {
     super.didUpdateWidget(old);
-    // The movie backing this slide can change when the banner swaps its seed
-    // for the real current-movie data — restart the preview for the new title.
     final itemChanged = old.item.poster != widget.item.poster ||
         old.item.title != widget.item.title;
     if (!widget.isActive && old.isActive) {
@@ -413,9 +308,7 @@ class _HeroSlideState extends State<_HeroSlide> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Poster (Ken-Burns pan) underneath the preview.
           _KenBurns(imageUrl: item.poster, animate: !_ready),
-          // Preview video, crossfaded in once it's ready.
           AnimatedOpacity(
             opacity: _ready && _video != null ? 1 : 0,
             duration: const Duration(milliseconds: 450),
@@ -452,37 +345,27 @@ class _HeroSlideState extends State<_HeroSlide> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: kAccent,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    item.badge,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                      color: Colors.white,
-                    ),
-                  ),
+                      color: kAccent, borderRadius: BorderRadius.circular(4)),
+                  child: Text(item.badge,
+                      style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: Colors.white)),
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  item.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                    height: 1.1,
-                  ),
-                ),
+                Text(item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        height: 1.1)),
                 if (item.subtitle != null && item.subtitle!.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    item.subtitle!,
-                    style: const TextStyle(color: Color(0xFFDADADA), fontSize: 13),
-                  ),
+                  Text(item.subtitle!,
+                      style: const TextStyle(color: Color(0xFFDADADA), fontSize: 13)),
                 ],
                 const SizedBox(height: 16),
                 Row(children: [
@@ -518,7 +401,6 @@ class _HeroSlideState extends State<_HeroSlide> {
   }
 }
 
-/// Slow zoom/pan on a poster so the hero always has motion, even with no video.
 class _KenBurns extends StatefulWidget {
   final String imageUrl;
   final bool animate;
