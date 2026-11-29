@@ -26,7 +26,7 @@ import 'free_movies_screen.dart';
 import 'my_stuff_screen.dart';
 import 'player_screen.dart';
 import 'providers_screen.dart';
-import 'search_screen.dart';
+import 'global_search_screen.dart';
 
 /// Landing screen: a current-movies hero + rows (Apple feeds) on top, then the
 /// free, downloadable public-domain library below.
@@ -70,9 +70,10 @@ class HomeScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
+            tooltip: 'Search worldwide & upcoming',
             icon: const Icon(Icons.search, size: 26),
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SearchScreen()),
+              MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
             ),
           ),
           IconButton(

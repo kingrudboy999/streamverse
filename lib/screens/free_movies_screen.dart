@@ -4,19 +4,62 @@ import 'package:flutter/material.dart';
 import '../free_movies/free_movie.dart';
 import '../theme.dart';
 import 'free_movie_detail_screen.dart';
-import 'search_screen.dart';
+import 'global_search_screen.dart';
 
-/// Free Movies catalog: a hardcoded featured set of instantly-playable
-/// public-domain titles, followed by a live, key-less Internet Archive feed
-/// of hundreds more downloadable MP4 movies.
-class FreeMoviesScreen extends StatefulWidget {
+/// Free Movies catalog: category tabs (All / Anime / Chinese / Korean), each
+/// with a verified featured set of instantly-playable public-domain titles
+/// followed by a live, key-less Internet Archive feed of downloadable MP4s.
+class FreeMoviesScreen extends StatelessWidget {
   const FreeMoviesScreen({super.key});
 
   @override
-  State<FreeMoviesScreen> createState() => _FreeMoviesScreenState();
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: CatalogCategory.values.length,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Free Movies',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+          actions: [
+            IconButton(
+              tooltip: 'Global search & upcoming',
+              icon: const Icon(Icons.travel_explore),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+          bottom: TabBar(
+            isScrollable: true,
+            indicatorColor: kAccent,
+            labelColor: Colors.white,
+            unselectedLabelColor: kMuted,
+            tabs: [
+              for (final c in CatalogCategory.values) Tab(text: c.label),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            for (final c in CatalogCategory.values) _CategoryView(category: c),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
+class _CategoryView extends StatefulWidget {
+  final CatalogCategory category;
+  const _CategoryView({required this.category});
+
+  @override
+  State<_CategoryView> createState() => _CategoryViewState();
+}
+
+class _CategoryViewState extends State<_CategoryView>
+    with AutomaticKeepAliveClientMixin {
   final _catalog = FreeMoviesCatalog();
   final _scroll = ScrollController();
   final List<FreeMovie> _dynamic = [];
@@ -24,6 +67,9 @@ class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
   bool _loading = false;
   bool _done = false;
   String? _error;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -49,7 +95,8 @@ class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
       _error = null;
     });
     try {
-      final batch = await _catalog.fetch(page: _page, rows: 40);
+      final batch =
+          await _catalog.fetchCategory(widget.category, page: _page, rows: 30);
       if (!mounted) return;
       setState(() {
         _dynamic.addAll(batch);
@@ -75,6 +122,7 @@ class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final width = MediaQuery.of(context).size.width;
     final cols = width >= 1100
         ? 6
@@ -83,33 +131,25 @@ class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
             : width >= 560
                 ? 4
                 : 3;
-    final featured = FreeMoviesCatalog.featured;
+    final featured = FreeMoviesCatalog.featuredFor(widget.category);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Free Movies',
-            style: TextStyle(fontWeight: FontWeight.w800)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SearchScreen()),
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: CustomScrollView(
-        controller: _scroll,
-        slivers: [
+    return CustomScrollView(
+      controller: _scroll,
+      slivers: [
+        if (featured.isNotEmpty) ...[
           _header('Featured', Icons.star, 'Instant playback & download'),
           _grid(featured, cols),
-          _header('All Free Movies', Icons.movie_filter,
-              'Hundreds of downloadable public-domain titles'),
-          _grid(_dynamic, cols),
-          SliverToBoxAdapter(child: _footer()),
         ],
-      ),
+        _header(
+          widget.category == CatalogCategory.all
+              ? 'All Free Movies'
+              : '${widget.category.label} Movies',
+          Icons.movie_filter,
+          'Downloadable public-domain titles from the Internet Archive',
+        ),
+        _grid(_dynamic, cols),
+        SliverToBoxAdapter(child: _footer()),
+      ],
     );
   }
 
@@ -152,7 +192,8 @@ class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
           mainAxisSpacing: 14,
         ),
         delegate: SliverChildBuilderDelegate(
-          (context, i) => _PosterCard(movie: items[i], onTap: () => _open(items[i])),
+          (context, i) =>
+              FreePosterCard(movie: items[i], onTap: () => _open(items[i])),
           childCount: items.length,
         ),
       ),
@@ -187,15 +228,17 @@ class _FreeMoviesScreenState extends State<FreeMoviesScreen> {
           child: SizedBox(
               width: 26,
               height: 26,
-              child: CircularProgressIndicator(strokeWidth: 2.5, color: kAccent))),
+              child:
+                  CircularProgressIndicator(strokeWidth: 2.5, color: kAccent))),
     );
   }
 }
 
-class _PosterCard extends StatelessWidget {
+/// Poster tile for a free movie (reused on the home row & search results too).
+class FreePosterCard extends StatelessWidget {
   final FreeMovie movie;
   final VoidCallback onTap;
-  const _PosterCard({required this.movie, required this.onTap});
+  const FreePosterCard({super.key, required this.movie, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

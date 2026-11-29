@@ -13,26 +13,29 @@ class FreeMovie {
   final String title;
   final String year;
   final String genre;
+  final String category;
 
   /// Full poster URL as supplied by the source.
   final String poster;
 
   final String? description;
 
-  /// A direct, ready-to-play MP4 URL (used by the hardcoded featured titles).
+  /// A direct, ready-to-play MP4 URL (used for external open-movie titles).
   final String? directMp4;
 
-  /// Internet Archive item identifier (dynamic catalogue + archive featured).
+  /// Internet Archive item identifier. When set (and [archiveFile] is null) the
+  /// real .mp4 is resolved from the item's metadata on open, so it always
+  /// points at a file that actually exists.
   final String? archiveId;
 
-  /// Known file name inside an archive item (set for hardcoded archive titles
-  /// so no extra metadata lookup is needed).
+  /// Optional known file name inside an archive item.
   final String? archiveFile;
 
   const FreeMovie({
     required this.title,
     required this.year,
     required this.genre,
+    this.category = 'Movies',
     required this.poster,
     this.description,
     this.directMp4,
@@ -52,13 +55,8 @@ class FreeMovie {
 
 /// A resolved, directly playable/downloadable source for a [FreeMovie].
 class PlayableSource {
-  /// URL for the in-app player (web-proxied for archive.org to satisfy CORS).
   final String streamUrl;
-
-  /// Direct source URL for downloading (archive.org 302-redirects to its CDN;
-  /// the player and downloader both follow redirects automatically).
   final String downloadUrl;
-
   final String fileName;
   const PlayableSource({
     required this.streamUrl,
@@ -67,52 +65,69 @@ class PlayableSource {
   });
 }
 
-/// Catalogue of free movies: a hardcoded featured set plus a live, key-less
-/// Internet Archive feed, with on-demand resolution of the real .mp4 file.
+/// The category tabs in the Free Movies catalogue, each with its own live,
+/// key-less Internet Archive query.
+enum CatalogCategory {
+  all(
+    'All',
+    'collection:feature_films AND mediatype:movies AND format:MPEG4',
+  ),
+  anime(
+    'Anime',
+    '(subject:anime OR collection:animationandcartoons) AND mediatype:movies AND format:MPEG4',
+  ),
+  chinese(
+    'Chinese',
+    '(language:Chinese OR subject:"chinese cinema" OR subject:"kung fu") AND mediatype:movies AND format:MPEG4',
+  ),
+  korean(
+    'Korean',
+    '(language:Korean OR subject:"korean cinema" OR subject:"korean movie") AND mediatype:movies AND format:MPEG4',
+  );
+
+  final String label;
+  final String query;
+  const CatalogCategory(this.label, this.query);
+}
+
+/// Catalogue of free movies: hardcoded, verified featured sets per category
+/// plus live, key-less Internet Archive feeds, with on-demand resolution of the
+/// real .mp4 file.
 class FreeMoviesCatalog {
   static const String _base = 'https://archive.org';
 
-  /// Hardcoded featured public-domain movies — instant playback & download.
+  // Poster helper for a verified archive id.
+  static String _img(String id) => 'https://archive.org/services/img/$id';
+
+  /// General featured public-domain movies (verified live on Internet Archive).
   static const List<FreeMovie> featured = [
     FreeMovie(
       title: 'Night of the Living Dead',
       year: '1968',
       genre: 'Horror, Sci-Fi',
-      poster: 'https://archive.org/services/img/night_of_the_living_dead',
-      archiveId: 'night_of_the_living_dead',
-      archiveFile: 'night_of_the_living_dead_512kb.mp4',
-      directMp4:
-          'https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead_512kb.mp4',
+      poster: 'https://archive.org/services/img/night_of_the_living_dead_dvd',
+      archiveId: 'night_of_the_living_dead_dvd',
     ),
     FreeMovie(
       title: 'Charade',
       year: '1963',
       genre: 'Thriller, Romance',
-      poster: 'https://archive.org/services/img/Charade_1963',
-      archiveId: 'Charade_1963',
-      archiveFile: 'Charade_1963_512kb.mp4',
-      directMp4:
-          'https://archive.org/download/Charade_1963/Charade_1963_512kb.mp4',
+      poster: 'https://archive.org/services/img/turner_video_341',
+      archiveId: 'turner_video_341',
     ),
     FreeMovie(
       title: 'House on Haunted Hill',
       year: '1959',
       genre: 'Horror, Mystery',
-      poster: 'https://archive.org/services/img/House_on_Haunted_Hill_1959',
-      archiveId: 'House_on_Haunted_Hill_1959',
-      archiveFile: 'House_on_Haunted_Hill_1959_512kb.mp4',
-      directMp4:
-          'https://archive.org/download/House_on_Haunted_Hill_1959/House_on_Haunted_Hill_1959_512kb.mp4',
+      poster: 'https://archive.org/services/img/house_on_haunted_hill_ipod',
+      archiveId: 'house_on_haunted_hill_ipod',
     ),
     FreeMovie(
       title: 'Plan 9 from Outer Space',
       year: '1959',
       genre: 'Sci-Fi, Horror',
-      poster: 'https://archive.org/services/img/Plan_9_from_Outer_Space_1959',
-      archiveId: 'Plan_9_from_Outer_Space_1959',
-      archiveFile: 'Plan_9_from_Outer_Space_1959_512kb.mp4',
-      directMp4:
-          'https://archive.org/download/Plan_9_from_Outer_Space_1959/Plan_9_from_Outer_Space_1959_512kb.mp4',
+      poster: 'https://archive.org/services/img/plan-9-from-outer-space_202009',
+      archiveId: 'plan-9-from-outer-space_202009',
     ),
     FreeMovie(
       title: 'The Little Shop of Horrors',
@@ -120,48 +135,34 @@ class FreeMoviesCatalog {
       genre: 'Comedy, Horror',
       poster: 'https://archive.org/services/img/TheLittleShopOfHorrors1960',
       archiveId: 'TheLittleShopOfHorrors1960',
-      archiveFile: 'TheLittleShopOfHorrors1960_512kb.mp4',
-      directMp4:
-          'https://archive.org/download/TheLittleShopOfHorrors1960/TheLittleShopOfHorrors1960_512kb.mp4',
     ),
     FreeMovie(
       title: 'Nosferatu',
       year: '1922',
       genre: 'Horror, Classic',
-      poster: 'https://archive.org/services/img/Nosferatu_1922',
-      archiveId: 'Nosferatu_1922',
-      archiveFile: 'Nosferatu_1922_512kb.mp4',
-      directMp4:
-          'https://archive.org/download/Nosferatu_1922/Nosferatu_1922_512kb.mp4',
+      poster: 'https://archive.org/services/img/Nosferatu1922',
+      archiveId: 'Nosferatu1922',
     ),
     FreeMovie(
       title: 'His Girl Friday',
       year: '1940',
       genre: 'Comedy, Drama',
-      poster: 'https://archive.org/services/img/His_Girl_Friday',
-      archiveId: 'His_Girl_Friday',
-      archiveFile: 'His_Girl_Friday_512kb.mp4',
-      directMp4:
-          'https://archive.org/download/His_Girl_Friday/His_Girl_Friday_512kb.mp4',
+      poster: 'https://archive.org/services/img/his_girl_friday',
+      archiveId: 'his_girl_friday',
     ),
     FreeMovie(
       title: 'Carnival of Souls',
       year: '1962',
       genre: 'Horror, Psychological',
-      poster: 'https://archive.org/services/img/Carnival_of_Souls',
-      archiveId: 'Carnival_of_Souls',
-      archiveFile: 'Carnival_of_Souls_512kb.mp4',
-      directMp4:
-          'https://archive.org/download/Carnival_of_Souls/Carnival_of_Souls_512kb.mp4',
+      poster: 'https://archive.org/services/img/CarnivalofSouls',
+      archiveId: 'CarnivalofSouls',
     ),
     FreeMovie(
       title: 'D.O.A.',
       year: '1950',
       genre: 'Film Noir, Thriller',
-      poster: 'https://archive.org/services/img/DOA_1949',
-      archiveId: 'DOA_1949',
-      archiveFile: 'DOA_1949_512kb.mp4',
-      directMp4: 'https://archive.org/download/DOA_1949/DOA_1949_512kb.mp4',
+      poster: 'https://archive.org/services/img/DOA1950',
+      archiveId: 'DOA1950',
     ),
     FreeMovie(
       title: 'Big Buck Bunny',
@@ -183,11 +184,116 @@ class FreeMoviesCatalog {
     ),
   ];
 
-  /// Live, key-less feed of hundreds more free downloadable MP4 movies.
-  Future<List<FreeMovie>> fetch({int page = 1, int rows = 40}) async {
-    final q =
-        'collection:feature_films AND mediatype:movies AND format:MPEG4';
-    final buf = StringBuffer('q=${Uri.encodeQueryComponent(q)}');
+  /// Featured Anime & classic Japanese animation (verified).
+  static const List<FreeMovie> featuredAnime = [
+    FreeMovie(
+      title: "Momotaro's Divine Sea Warriors",
+      year: '1944',
+      genre: 'Anime, Classic',
+      category: 'Anime',
+      poster: 'https://archive.org/services/img/momotaro-sacred-sailors',
+      archiveId: 'momotaro-sacred-sailors',
+    ),
+    FreeMovie(
+      title: 'Momotaro no Umiwashi (Sea Eagles)',
+      year: '1943',
+      genre: 'Anime, Classic',
+      category: 'Anime',
+      poster: 'https://archive.org/services/img/momotaro-no-umiwashi-1943',
+      archiveId: 'momotaro-no-umiwashi-1943',
+    ),
+    FreeMovie(
+      title: 'Sintel (Open Fantasy Animation)',
+      year: '2010',
+      genre: 'Animation, Fantasy',
+      category: 'Anime',
+      poster:
+          'https://upload.wikimedia.org/wikipedia/commons/8/8f/Sintel_poster.jpg',
+      directMp4:
+          'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4',
+    ),
+  ];
+
+  /// Featured Chinese classics (verified).
+  static const List<FreeMovie> featuredChinese = [
+    FreeMovie(
+      title: 'Spring in a Small Town (小城之春)',
+      year: '1948',
+      genre: 'Drama, Classic',
+      category: 'Chinese',
+      poster: 'https://archive.org/services/img/spring_in_a_small_town',
+      archiveId: 'spring_in_a_small_town',
+    ),
+    FreeMovie(
+      title: 'Street Angel (馬路天使)',
+      year: '1937',
+      genre: 'Drama, Classic',
+      category: 'Chinese',
+      poster: 'https://archive.org/services/img/street_angel',
+      archiveId: 'street_angel',
+    ),
+    FreeMovie(
+      title: 'Princess Iron Fan (鐵扇公主)',
+      year: '1941',
+      genre: 'Animation, Fantasy',
+      category: 'Chinese',
+      poster: 'https://archive.org/services/img/princess_iron_fan',
+      archiveId: 'princess_iron_fan',
+    ),
+  ];
+
+  /// Featured Korean classics (verified).
+  static const List<FreeMovie> featuredKorean = [
+    FreeMovie(
+      title: 'The Housemaid (하녀)',
+      year: '1960',
+      genre: 'Thriller, Classic',
+      category: 'Korean',
+      poster: 'https://archive.org/services/img/the-housemaid-1960',
+      archiveId: 'the-housemaid-1960',
+    ),
+  ];
+
+  static List<FreeMovie> featuredFor(CatalogCategory c) {
+    switch (c) {
+      case CatalogCategory.anime:
+        return featuredAnime;
+      case CatalogCategory.chinese:
+        return featuredChinese;
+      case CatalogCategory.korean:
+        return featuredKorean;
+      case CatalogCategory.all:
+        return featured;
+    }
+  }
+
+  /// Live, key-less feed for a category (hundreds of downloadable MP4s).
+  Future<List<FreeMovie>> fetchCategory(
+    CatalogCategory category, {
+    int page = 1,
+    int rows = 30,
+  }) =>
+      _fetchQuery(category.query, category.label, page: page, rows: rows);
+
+  /// Backwards-compatible general feed.
+  Future<List<FreeMovie>> fetch({int page = 1, int rows = 40}) =>
+      _fetchQuery(CatalogCategory.all.query, 'Movies', page: page, rows: rows);
+
+  /// Looks for a free, public-domain MP4 of a specific title on the archive.
+  Future<List<FreeMovie>> searchArchive(String title, {int rows = 6}) =>
+      _fetchQuery(
+        'title:("$title") AND mediatype:movies AND format:MPEG4',
+        'Movies',
+        rows: rows,
+      );
+
+  Future<List<FreeMovie>> _fetchQuery(
+    String query,
+    String categoryLabel, {
+    int page = 1,
+    int rows = 30,
+  }) async {
+    final buf = StringBuffer('q=${Uri.encodeQueryComponent(query)}');
     for (final f in ['identifier', 'title', 'description', 'year', 'downloads']) {
       buf.write('&fl[]=$f');
     }
@@ -203,31 +309,40 @@ class FreeMoviesCatalog {
     final data = json.decode(res.body) as Map<String, dynamic>;
     final docs = (data['response']?['docs'] as List?) ?? const [];
     return docs
-        .map((d) => _fromDoc(d as Map<String, dynamic>))
-        .where((m) => m.archiveId != null)
+        .map((d) => _fromDoc(d as Map<String, dynamic>, categoryLabel))
+        .where((m) => m.archiveId != null && !_looksRepackaged(m.title))
         .toList();
   }
 
-  FreeMovie _fromDoc(Map<String, dynamic> d) {
+  /// Filters out obvious copyrighted re-encodes that get uploaded to the
+  /// archive (we only want genuine public-domain / openly-licensed titles).
+  bool _looksRepackaged(String title) {
+    final t = title.toLowerCase();
+    const bad = [
+      '1080p', '720p', '480p', 'x264', 'x265', 'hevc', 'webdl', 'web-dl',
+      'webrip', 'bluray', 'blu-ray', 'hdrip', 'dvdrip', 'hardcoded', 'yts',
+      'yify', 'aac', 'hdtv', 'brrip', 'camrip',
+    ];
+    return bad.any(t.contains);
+  }
+
+  FreeMovie _fromDoc(Map<String, dynamic> d, String categoryLabel) {
     final id = d['identifier']?.toString();
     final year = d['year']?.toString();
     return FreeMovie(
       title: _first(d['title']) ?? id ?? 'Untitled',
       year: (year != null && year.length >= 4) ? year.substring(0, 4) : '',
-      genre: 'Feature Film',
-      poster: id != null ? 'https://archive.org/services/img/$id' : '',
+      genre: categoryLabel,
+      category: categoryLabel,
+      poster: id != null ? _img(id) : '',
       description: _clean(_first(d['description'])),
       archiveId: id,
     );
   }
 
   /// Resolves the direct, playable/downloadable .mp4 for a movie.
-  ///
-  /// Hardcoded titles return immediately. Dynamic items fetch
-  /// `/metadata/<id>` and pick an MP4 file, preferring the fast 512Kb MPEG4
-  /// encode for mobile streaming/downloading.
   Future<PlayableSource> resolve(FreeMovie movie) async {
-    // Known archive file (hardcoded archive titles).
+    // Known archive file (rare; most featured items resolve from metadata).
     if (movie.archiveId != null && movie.archiveFile != null) {
       return PlayableSource(
         streamUrl: streamUrl(movie.archiveId!, movie.archiveFile!),
@@ -244,13 +359,16 @@ class FreeMoviesCatalog {
         fileName: name,
       );
     }
-    // Dynamic archive item: resolve the best .mp4 from metadata.
+    // Archive item: resolve the best .mp4 from metadata.
     final id = movie.archiveId!;
     final res = await http.get(Uri.parse('$_base/metadata/$id'));
     if (res.statusCode != 200) {
       throw Exception('Could not resolve video (${res.statusCode})');
     }
     final data = json.decode(res.body) as Map<String, dynamic>;
+    if (data['is_dark'] == true) {
+      throw Exception('This title is no longer available.');
+    }
     final files = (data['files'] as List?) ?? const [];
     final name = _pickMp4(files);
     if (name == null) {
@@ -276,7 +394,7 @@ class FreeMoviesCatalog {
       final format = (f['format']?.toString() ?? '');
       if (format == '512Kb MPEG4') {
         any512 ??= name;
-      } else if (format == 'MPEG4' || format.contains('MPEG4')) {
+      } else if (format.contains('MPEG4')) {
         anyMpeg4 ??= name;
       }
       anyMp4 ??= name;
