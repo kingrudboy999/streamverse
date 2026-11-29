@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../personalization.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
+import '../widgets/episode_sources.dart';
 import '../widgets/personalization_widgets.dart';
 
 /// TV show detail (TVmaze metadata): artwork, synopsis, genres, rating, cast,
@@ -138,6 +139,20 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
                   Wrap(spacing: 8, runSpacing: 6, children: s.genres.map(_genreChip).toList()),
                 ],
                 const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: kAccent,
+                        padding: const EdgeInsets.symmetric(vertical: 14)),
+                    onPressed: () =>
+                        showTitleSources(context, s.name, year: int.tryParse(s.year ?? '')),
+                    icon: const Icon(Icons.search),
+                    label: const Text('Find Playable Sources',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 _metadataNote(),
                 if (s.summary != null) ...[
                   const SizedBox(height: 16),
@@ -180,8 +195,9 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
           SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Show information only — TVmaze provides metadata, not video. '
-              'This page does not stream or download episodes.',
+              'Info is from TVmaze (metadata only). Tap an episode or "Find Playable '
+              'Sources" to search legal providers (Internet Archive, Wikimedia, your '
+              'Library) for a real downloadable file.',
               style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.4),
             ),
           ),
@@ -303,38 +319,8 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
   }
 
   void _showEpisode(TvEpisode e) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: kSurface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (e.image != null)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: CachedNetworkImage(imageUrl: e.image!, fit: BoxFit.cover),
-                ),
-              const SizedBox(height: 12),
-              Text('S${e.season} · E${e.number}',
-                  style: const TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text(e.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              if (e.summary != null)
-                Text(e.summary!, style: const TextStyle(color: Color(0xFFCFCFD6), height: 1.45)),
-              const SizedBox(height: 16),
-            ],
-          ),
-        ),
-      ),
-    );
+    // Resolve a real, legal playable/downloadable source for this episode.
+    showEpisodeSources(context, widget.show.name, e);
   }
 
   Widget _attribution() => GestureDetector(
