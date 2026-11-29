@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../personalization.dart';
 import 'dl_models.dart';
 
 /// Android/desktop in-app downloader: streams the file to app storage with live
@@ -101,6 +102,8 @@ class AppDownloads extends ChangeNotifier {
       await sink.close();
       item.status = 'done';
       item.filePath = file.path;
+      NotificationsService().create('Download complete',
+          body: title, kind: 'download');
     } catch (_) {
       item.status = 'failed';
     }

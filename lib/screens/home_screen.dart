@@ -25,9 +25,11 @@ import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
 import 'downloads_screen.dart';
+import 'for_you_screen.dart';
 import 'free_movie_detail_screen.dart';
 import 'free_movies_screen.dart';
 import 'my_stuff_screen.dart';
+import 'notifications_screen.dart';
 import 'player_screen.dart';
 import 'providers_screen.dart';
 import 'search_screen.dart';
@@ -80,6 +82,14 @@ class HomeScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const SearchScreen()),
             ),
           ),
+          IconButton(
+            tooltip: 'For You',
+            icon: const Icon(Icons.auto_awesome_outlined, size: 23),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ForYouScreen()),
+            ),
+          ),
+          const _NotificationBell(),
           IconButton(
             tooltip: 'My Library (upload)',
             icon: const Icon(Icons.cloud_upload_outlined, size: 24),
@@ -524,6 +534,67 @@ class _CustomCatalogRowState extends State<_CustomCatalogRow> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Notification bell with an unread-count badge.
+class _NotificationBell extends StatefulWidget {
+  const _NotificationBell();
+
+  @override
+  State<_NotificationBell> createState() => _NotificationBellState();
+}
+
+class _NotificationBellState extends State<_NotificationBell> {
+  final _svc = NotificationsService();
+  int _unread = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (!_svc.isSignedIn) return;
+    try {
+      final n = await _svc.unreadCount();
+      if (mounted) setState(() => _unread = n);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        IconButton(
+          tooltip: 'Notifications',
+          icon: const Icon(Icons.notifications_none, size: 24),
+          onPressed: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+            );
+            setState(() => _unread = 0);
+          },
+        ),
+        if (_unread > 0)
+          Positioned(
+            top: 10,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(color: kAccent, shape: BoxShape.circle),
+              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+              child: Text(
+                _unread > 9 ? '9+' : '$_unread',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Colors.white),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

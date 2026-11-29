@@ -68,6 +68,92 @@ class RatingSummary {
   const RatingSummary(this.average, this.count);
 }
 
+class AppNotification {
+  final String id;
+  final String title;
+  final String? body;
+  final String? kind;
+  final bool read;
+  final DateTime? createdAt;
+  const AppNotification({
+    required this.id,
+    required this.title,
+    this.body,
+    this.kind,
+    this.read = false,
+    this.createdAt,
+  });
+  factory AppNotification.fromRow(Map<String, dynamic> r) => AppNotification(
+        id: r['id'].toString(),
+        title: (r['title'] ?? '').toString(),
+        body: r['body']?.toString(),
+        kind: r['kind']?.toString(),
+        read: r['read'] == true,
+        createdAt: DateTime.tryParse(r['created_at']?.toString() ?? ''),
+      );
+}
+
+/// In-app notification centre (Supabase `notifications`, RLS per user).
+class NotificationsService {
+  SupabaseClient get _sb => Supabase.instance.client;
+  String? get _uid => _sb.auth.currentUser?.id;
+  bool get isSignedIn => _uid != null;
+
+  Future<List<AppNotification>> list() async {
+    final uid = _uid;
+    if (uid == null) return const [];
+    final rows = await _sb
+        .from('notifications')
+        .select()
+        .eq('user_id', uid)
+        .order('created_at', ascending: false)
+        .limit(100);
+    return (rows as List)
+        .map((r) => AppNotification.fromRow(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<int> unreadCount() async {
+    final uid = _uid;
+    if (uid == null) return 0;
+    final rows = await _sb
+        .from('notifications')
+        .select('id')
+        .eq('user_id', uid)
+        .eq('read', false);
+    return (rows as List).length;
+  }
+
+  Future<void> create(String title, {String? body, String? kind}) async {
+    final uid = _uid;
+    if (uid == null) return;
+    try {
+      await _sb.from('notifications').insert({
+        'user_id': uid,
+        'title': title,
+        'body': body,
+        'kind': kind,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> markRead(String id) async {
+    await _sb.from('notifications').update({'read': true}).eq('id', id);
+  }
+
+  Future<void> markAllRead() async {
+    final uid = _uid;
+    if (uid == null) return;
+    await _sb.from('notifications').update({'read': true}).eq('user_id', uid).eq('read', false);
+  }
+
+  Future<void> clearAll() async {
+    final uid = _uid;
+    if (uid == null) return;
+    await _sb.from('notifications').delete().eq('user_id', uid);
+  }
+}
+
 /// Ratings, reviews & "not interested" feedback (Supabase, public-read / own-write).
 class SocialService {
   SupabaseClient get _sb => Supabase.instance.client;
