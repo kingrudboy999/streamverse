@@ -5,8 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/title_detail.dart';
 import '../models/title_item.dart';
 import '../models/video_file.dart';
+import '../personalization.dart';
 import '../services/archive_service.dart';
 import '../theme.dart';
+import '../widgets/personalization_widgets.dart';
 import 'player_screen.dart';
 
 /// Title page: artwork, synopsis, and a play/download list that adapts to
@@ -112,9 +114,25 @@ class _DetailScreenState extends State<DetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            detail.title,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  detail.title,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+                ),
+              ),
+              SaveButtons(
+                refBuilder: () => MediaRef(
+                  refId: 'archive:${detail.identifier}',
+                  kind: 'archive',
+                  title: detail.title,
+                  posterUrl: detail.backdropUrl,
+                  payload: {'identifier': detail.identifier},
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           Row(

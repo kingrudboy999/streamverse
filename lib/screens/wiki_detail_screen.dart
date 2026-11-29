@@ -2,7 +2,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../personalization.dart';
 import '../theme.dart';
+import '../widgets/personalization_widgets.dart';
 import '../wikimedia.dart';
 import 'player_screen.dart';
 
@@ -39,8 +41,33 @@ class WikiDetailScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(video.title,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(video.title,
+                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                    ),
+                    SaveButtons(
+                      refBuilder: () => MediaRef(
+                        refId: 'wiki:${video.url}',
+                        kind: 'wiki',
+                        title: video.title,
+                        posterUrl: video.thumbUrl,
+                        payload: {
+                          'url': video.url,
+                          'mime': video.mime,
+                          'size': video.sizeBytes,
+                          'width': video.width,
+                          'height': video.height,
+                          'license': video.license,
+                          'author': video.author,
+                          'filePageUrl': video.filePageUrl,
+                        },
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 10),
                 Wrap(spacing: 8, runSpacing: 6, children: [
                   _chip('${video.qualityLabel} • Best available', color: kAccent),

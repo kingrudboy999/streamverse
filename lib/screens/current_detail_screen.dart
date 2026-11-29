@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../itunes.dart';
+import '../personalization.dart';
 import '../theme.dart';
+import '../widgets/personalization_widgets.dart';
 import 'player_screen.dart';
 
 /// Detail page for a current (copyrighted) movie: poster, synopsis, trailer,
@@ -96,9 +98,30 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title,
-                          style: const TextStyle(
-                              fontSize: 24, fontWeight: FontWeight.w800)),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(title,
+                                style: const TextStyle(
+                                    fontSize: 24, fontWeight: FontWeight.w800)),
+                          ),
+                          SaveButtons(
+                            refBuilder: () => MediaRef(
+                              refId: 'current:${m.id}',
+                              kind: 'current',
+                              title: title,
+                              posterUrl: poster,
+                              payload: {
+                                'id': m.id,
+                                'year': year,
+                                'genre': genre,
+                                'appleUrl': d?.appleUrl ?? m.appleUrl,
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,

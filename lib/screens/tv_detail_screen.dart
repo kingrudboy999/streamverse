@@ -3,8 +3,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../personalization.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
+import '../widgets/personalization_widgets.dart';
 
 /// TV show detail (TVmaze metadata): artwork, synopsis, genres, rating, cast,
 /// and seasons/episodes. Metadata only — no streaming.
@@ -91,7 +93,24 @@ class _TvDetailScreenState extends State<TvDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(s.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(s.name,
+                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                    ),
+                    SaveButtons(
+                      refBuilder: () => MediaRef(
+                        refId: 'tv:${s.id}',
+                        kind: 'tv',
+                        title: s.name,
+                        posterUrl: s.imageMedium,
+                        payload: {'id': s.id, 'backdrop': s.imageOriginal},
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,

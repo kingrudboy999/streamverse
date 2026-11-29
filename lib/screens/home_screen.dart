@@ -4,15 +4,18 @@ import '../catalog.dart';
 import '../itunes.dart';
 import '../library.dart';
 import '../services/archive_service.dart';
+import '../personalization.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
 import '../widgets/content_row.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/library_row.dart';
+import '../widgets/personalization_widgets.dart';
 import '../widgets/tv_widgets.dart';
 import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
+import 'my_stuff_screen.dart';
 import 'search_screen.dart';
 import 'tv_browse_screen.dart';
 
@@ -68,6 +71,13 @@ class HomeScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const AdminScreen()),
             ),
           ),
+          IconButton(
+            tooltip: 'My Stuff / Account',
+            icon: const Icon(Icons.person_outline, size: 24),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const MyStuffScreen()),
+            ),
+          ),
           const SizedBox(width: 4),
         ],
       ),
@@ -76,6 +86,7 @@ class HomeScreen extends StatelessWidget {
         children: [
           CurrentBanner(service: itunes),
           const SizedBox(height: 8),
+          const _WatchlistRow(),
           LibraryRow(service: library),
           for (final c in kCurrentCategories)
             CurrentRow(title: c.title, genre: c.genre, service: itunes),
@@ -136,6 +147,69 @@ class _SectionHeader extends StatelessWidget {
           Text(subtitle, style: const TextStyle(color: kMuted, fontSize: 12.5)),
         ],
       ),
+    );
+  }
+}
+
+class _WatchlistRow extends StatefulWidget {
+  const _WatchlistRow();
+
+  @override
+  State<_WatchlistRow> createState() => _WatchlistRowState();
+}
+
+class _WatchlistRowState extends State<_WatchlistRow> {
+  final _svc = PersonalizationService();
+  late Future<List<MediaRef>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<List<MediaRef>> _load() async {
+    if (!_svc.isSignedIn) return const [];
+    try {
+      return await _svc.listOf(kWatchlist);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<MediaRef>>(
+      future: _future,
+      builder: (context, snapshot) {
+        final items = snapshot.data ?? const [];
+        if (items.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Row(children: [
+                Icon(Icons.bookmark, color: kAccent, size: 22),
+                SizedBox(width: 8),
+                Text('My Watchlist',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+              ]),
+            ),
+            SizedBox(
+              height: 234,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) => MediaRefCard(ref: items[i]),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+        );
+      },
     );
   }
 }

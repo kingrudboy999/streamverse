@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../library.dart';
+import '../personalization.dart';
 import '../theme.dart';
+import '../widgets/personalization_widgets.dart';
 import 'player_screen.dart';
 
 /// Detail page for an owner-hosted title: full-quality stream + download.
@@ -85,8 +87,31 @@ class _LibraryDetailScreenState extends State<LibraryDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(m.title,
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(m.title,
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                      ),
+                      SaveButtons(
+                        refBuilder: () => MediaRef(
+                          refId: 'library:${m.id}',
+                          kind: 'library',
+                          title: m.title,
+                          posterUrl: m.posterUrl,
+                          payload: {
+                            'id': m.id,
+                            'videoUrl': m.videoUrl,
+                            'isSeries': m.isSeries,
+                            'year': m.year,
+                            'genre': m.genre,
+                            'quality': m.quality,
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
