@@ -4,8 +4,10 @@ import '../itunes.dart';
 import '../models/title_item.dart';
 import '../services/archive_service.dart';
 import '../theme.dart';
+import '../tvmaze.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/poster_card.dart';
+import '../widgets/tv_widgets.dart';
 
 /// Search across current/recent movies (iTunes) and the free downloadable
 /// public-domain library (Internet Archive).
@@ -19,10 +21,12 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _archive = ArchiveService();
   final _itunes = ItunesService();
+  final _tv = TvmazeService();
   final _controller = TextEditingController();
 
   Future<List<CurrentMovie>>? _currentFuture;
   Future<List<TitleItem>>? _archiveFuture;
+  Future<List<TvShow>>? _tvFuture;
   String _lastQuery = '';
 
   @override
@@ -37,6 +41,7 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() {
       _lastQuery = query;
       _currentFuture = _itunes.search(query, limit: 40);
+      _tvFuture = _tv.search(query);
       _archiveFuture =
           _archive.search('($query) AND mediatype:(movies)', rows: 40, sort: 'downloads desc');
     });
@@ -87,8 +92,28 @@ class _SearchScreenState extends State<SearchScreen> {
       padding: const EdgeInsets.only(bottom: 40),
       children: [
         _currentSection(),
+        _tvSection(),
         _archiveSection(),
       ],
+    );
+  }
+
+  Widget _tvSection() {
+    return FutureBuilder<List<TvShow>>(
+      future: _tvFuture,
+      builder: (context, snapshot) {
+        final items = snapshot.data ?? const [];
+        if (snapshot.connectionState == ConnectionState.waiting || items.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header('TV Shows (TVmaze)'),
+            _grid(items.length, (i) => TvShowCard(show: items[i], width: double.infinity)),
+          ],
+        );
+      },
     );
   }
 

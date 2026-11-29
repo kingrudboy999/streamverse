@@ -5,11 +5,14 @@ import '../itunes.dart';
 import '../library.dart';
 import '../services/archive_service.dart';
 import '../theme.dart';
+import '../tvmaze.dart';
 import '../widgets/content_row.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/library_row.dart';
+import '../widgets/tv_widgets.dart';
 import 'admin_screen.dart';
 import 'search_screen.dart';
+import 'tv_browse_screen.dart';
 
 /// Landing screen: a current-movies hero + rows (Apple feeds) on top, then the
 /// free, downloadable public-domain library below.
@@ -21,6 +24,7 @@ class HomeScreen extends StatelessWidget {
     final archive = ArchiveService();
     final itunes = ItunesService();
     final library = LibraryService();
+    final tv = TvmazeService();
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -72,6 +76,13 @@ class HomeScreen extends StatelessWidget {
           LibraryRow(service: library),
           for (final c in kCurrentCategories)
             CurrentRow(title: c.title, genre: c.genre, service: itunes),
+          _TvHeader(
+            onBrowse: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const TvBrowseScreen()),
+            ),
+          ),
+          TvShowRow(title: 'Top Rated TV Shows', loader: tv.topRated),
+          TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
           const _SectionHeader(
             'Free to Stream & Download',
             'Public-domain classics — watch and download, no account needed',
@@ -121,6 +132,37 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
+class _TvHeader extends StatelessWidget {
+  final VoidCallback onBrowse;
+  const _TvHeader({required this.onBrowse});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(height: 1, color: kSurfaceAlt),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Icon(Icons.tv, color: kAccent, size: 22),
+              const SizedBox(width: 8),
+              const Text('TV Shows',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+              const Spacer(),
+              TextButton(onPressed: onBrowse, child: const Text('Browse all')),
+            ],
+          ),
+          const Text('Show info, cast, seasons & episodes — data from TVmaze (CC BY-SA)',
+              style: TextStyle(color: kMuted, fontSize: 12.5)),
+        ],
+      ),
+    );
+  }
+}
+
 class _Footer extends StatelessWidget {
   const _Footer();
 
@@ -129,9 +171,10 @@ class _Footer extends StatelessWidget {
     return const Padding(
       padding: EdgeInsets.fromLTRB(16, 20, 16, 40),
       child: Text(
-        'Current movies are provided by Apple iTunes (trailers + where to watch). '
-        'Downloadable titles come from the Internet Archive and are public-domain '
-        'or openly licensed. StreamVerse hosts no copyrighted media.',
+        'Current movies via Apple iTunes (trailers + where to watch). Free, '
+        'downloadable titles from the Internet Archive (public-domain / openly '
+        'licensed). TV show data & images from TVmaze.com, licensed under CC BY-SA. '
+        'StreamVerse hosts no copyrighted media.',
         style: TextStyle(color: kMuted, fontSize: 12, height: 1.4),
       ),
     );

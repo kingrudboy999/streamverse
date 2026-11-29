@@ -1,0 +1,376 @@
+import 'dart:collection';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../theme.dart';
+import '../tvmaze.dart';
+
+/// TV show detail (TVmaze metadata): artwork, synopsis, genres, rating, cast,
+/// and seasons/episodes. Metadata only — no streaming.
+class TvDetailScreen extends StatefulWidget {
+  final TvShow show;
+  const TvDetailScreen({super.key, required this.show});
+
+  @override
+  State<TvDetailScreen> createState() => _TvDetailScreenState();
+}
+
+class _TvDetailScreenState extends State<TvDetailScreen> {
+  final _service = TvmazeService();
+  late Future<TvShowDetail> _future;
+  int _selectedSeason = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _service.getDetail(widget.show.id);
+  }
+
+  Future<void> _openTvmaze() async {
+    await launchUrl(Uri.parse(widget.show.tvmazeUrl),
+        webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: FutureBuilder<TvShowDetail>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return _error('${snapshot.error}');
+          }
+          return _content(snapshot.data!);
+        },
+      ),
+    );
+  }
+
+  Widget _content(TvShowDetail detail) {
+    final s = detail.show;
+    return CustomScrollView(
+      slivers: [
+        SliverAppBar(
+          expandedHeight: 340,
+          pinned: true,
+          backgroundColor: kBackground,
+          flexibleSpace: FlexibleSpaceBar(
+            background: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (s.imageOriginal != null)
+                  CachedNetworkImage(
+                    imageUrl: s.imageOriginal!,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    errorWidget: (_, __, ___) => Container(color: kSurface),
+                  )
+                else
+                  Container(color: kSurface),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, kBackground],
+                      stops: [0.35, 1.0],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (s.rating != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(color: kAccent, borderRadius: BorderRadius.circular(5)),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.star, size: 13, color: Colors.white),
+                          const SizedBox(width: 3),
+                          Text(s.rating!.toStringAsFixed(1),
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        ]),
+                      ),
+                    if (s.year != null) _chip(s.year!),
+                    if (s.network != null) _chip(s.network!),
+                    if (s.status != null) _chip(s.status!),
+                  ],
+                ),
+                if (s.genres.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 6, children: s.genres.map(_genreChip).toList()),
+                ],
+                const SizedBox(height: 14),
+                _metadataNote(),
+                if (s.summary != null) ...[
+                  const SizedBox(height: 16),
+                  Text(s.summary!,
+                      style: const TextStyle(color: Color(0xFFCFCFD6), height: 1.45, fontSize: 14)),
+                ],
+                if (s.scheduleDays.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'Airs ${s.scheduleDays.join(", ")}${s.scheduleTime != null && s.scheduleTime!.isNotEmpty ? " at ${s.scheduleTime}" : ""}'
+                    '${s.network != null ? " on ${s.network}" : ""}',
+                    style: const TextStyle(color: kMuted, fontSize: 13),
+                  ),
+                ],
+                if (detail.cast.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  _sectionTitle('Cast'),
+                  const SizedBox(height: 10),
+                  _castRow(detail.cast),
+                ],
+                if (detail.episodes.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  _episodesSection(detail),
+                ],
+                const SizedBox(height: 26),
+                _attribution(),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _metadataNote() => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(10)),
+        child: const Row(children: [
+          Icon(Icons.info_outline, color: kMuted, size: 20),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Show information only — TVmaze provides metadata, not video. '
+              'This page does not stream or download episodes.',
+              style: TextStyle(color: kMuted, fontSize: 12.5, height: 1.4),
+            ),
+          ),
+        ]),
+      );
+
+  Widget _castRow(List<TvCast> cast) {
+    return SizedBox(
+      height: 150,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: cast.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, i) {
+          final c = cast[i];
+          return SizedBox(
+            width: 92,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 92,
+                    height: 92,
+                    child: c.personImage != null
+                        ? CachedNetworkImage(
+                            imageUrl: c.personImage!,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => Container(
+                                color: kSurfaceAlt,
+                                child: const Icon(Icons.person, color: kMuted)),
+                          )
+                        : Container(color: kSurfaceAlt, child: const Icon(Icons.person, color: kMuted)),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(c.personName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                Text(c.characterName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: kMuted)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _episodesSection(TvShowDetail detail) {
+    final seasons = SplayTreeMap<int, List<TvEpisode>>();
+    for (final e in detail.episodes) {
+      seasons.putIfAbsent(e.season, () => []).add(e);
+    }
+    final keys = seasons.keys.toList();
+    if (!keys.contains(_selectedSeason)) _selectedSeason = keys.first;
+    final eps = seasons[_selectedSeason]!..sort((a, b) => a.number.compareTo(b.number));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            _sectionTitle('Episodes'),
+            const Spacer(),
+            if (keys.length > 1)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: kSurfaceAlt, borderRadius: BorderRadius.circular(8)),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<int>(
+                    value: _selectedSeason,
+                    dropdownColor: kSurfaceAlt,
+                    items: keys.map((s) => DropdownMenuItem(value: s, child: Text('Season $s'))).toList(),
+                    onChanged: (v) => setState(() => _selectedSeason = v ?? _selectedSeason),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        ...eps.map(_episodeTile),
+      ],
+    );
+  }
+
+  Widget _episodeTile(TvEpisode e) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(10)),
+      child: ListTile(
+        onTap: () => _showEpisode(e),
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(
+            width: 70,
+            height: 44,
+            child: e.image != null
+                ? CachedNetworkImage(imageUrl: e.image!, fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) => Container(color: kSurfaceAlt))
+                : Container(color: kSurfaceAlt),
+          ),
+        ),
+        title: Text('E${e.number}  ${e.name}',
+            maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          [if (e.airdate != null) e.airdate!, if (e.runtime != null) '${e.runtime}m',
+            if (e.rating != null) '★ ${e.rating!.toStringAsFixed(1)}'].join('  •  '),
+          style: const TextStyle(color: kMuted, fontSize: 12),
+        ),
+        trailing: const Icon(Icons.chevron_right, color: kMuted),
+      ),
+    );
+  }
+
+  void _showEpisode(TvEpisode e) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: kSurface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (e.image != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: CachedNetworkImage(imageUrl: e.image!, fit: BoxFit.cover),
+                ),
+              const SizedBox(height: 12),
+              Text('S${e.season} · E${e.number}',
+                  style: const TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(e.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              if (e.summary != null)
+                Text(e.summary!, style: const TextStyle(color: Color(0xFFCFCFD6), height: 1.45)),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _attribution() => GestureDetector(
+        onTap: _openTvmaze,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            border: Border.all(color: kSurfaceAlt),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(children: [
+            const Icon(Icons.open_in_new, size: 16, color: kMuted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: RichText(
+                text: const TextSpan(
+                  style: TextStyle(color: kMuted, fontSize: 12, height: 1.4),
+                  children: [
+                    TextSpan(text: 'Data & images from '),
+                    TextSpan(text: 'TVmaze.com', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    TextSpan(text: ', licensed under CC BY-SA. Tap to view the source page.'),
+                  ],
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+
+  Widget _sectionTitle(String t) =>
+      Text(t, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700));
+
+  Widget _chip(String text) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(color: kSurfaceAlt, borderRadius: BorderRadius.circular(5)),
+        child: Text(text, style: const TextStyle(fontSize: 12, color: Colors.white)),
+      );
+
+  Widget _genreChip(String text) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          border: Border.all(color: kAccent.withValues(alpha: 0.6)),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(text, style: const TextStyle(fontSize: 12, color: Colors.white)),
+      );
+
+  Widget _error(String msg) => Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text('Could not load show.\n$msg',
+                textAlign: TextAlign.center, style: const TextStyle(color: kMuted)),
+          ),
+        ),
+      );
+}
