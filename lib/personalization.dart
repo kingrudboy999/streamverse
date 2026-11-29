@@ -30,6 +30,75 @@ class MediaRef {
 const String kWatchlist = 'watchlist';
 const String kFavorite = 'favorite';
 
+/// A user-created collection (named list). Membership is stored in `user_media`
+/// under the list key `col:<id>`, reusing the existing per-user RLS.
+class Collection {
+  final String id;
+  final String name;
+  const Collection({required this.id, required this.name});
+
+  String get listKey => 'col:$id';
+
+  factory Collection.fromRow(Map<String, dynamic> r) => Collection(
+        id: r['id'].toString(),
+        name: (r['name'] ?? 'Untitled').toString(),
+      );
+}
+
+/// Custom Collections, backed by the `collections` table (RLS per user).
+class CollectionsService {
+  SupabaseClient get _sb => Supabase.instance.client;
+  String? get _uid => _sb.auth.currentUser?.id;
+  bool get isSignedIn => _uid != null;
+
+  Future<List<Collection>> list() async {
+    final uid = _uid;
+    if (uid == null) return const [];
+    final rows = await _sb
+        .from('collections')
+        .select()
+        .eq('user_id', uid)
+        .order('created_at', ascending: false);
+    return (rows as List)
+        .map((r) => Collection.fromRow(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Collection> create(String name) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Sign in to create collections.');
+    final row = await _sb
+        .from('collections')
+        .insert({'user_id': uid, 'name': name})
+        .select()
+        .single();
+    return Collection.fromRow(row);
+  }
+
+  Future<void> rename(String id, String name) async {
+    await _sb.from('collections').update({'name': name}).eq('id', id);
+  }
+
+  Future<void> delete(String id) async {
+    final uid = _uid;
+    if (uid == null) return;
+    await _sb.from('user_media').delete().eq('user_id', uid).eq('list', 'col:$id');
+    await _sb.from('collections').delete().eq('id', id);
+  }
+
+  /// Count of items in a collection.
+  Future<int> count(String id) async {
+    final uid = _uid;
+    if (uid == null) return 0;
+    final rows = await _sb
+        .from('user_media')
+        .select('id')
+        .eq('user_id', uid)
+        .eq('list', 'col:$id');
+    return (rows as List).length;
+  }
+}
+
 /// Accounts + Watchlist/Favourites, backed by Supabase (RLS-protected per user).
 class PersonalizationService {
   SupabaseClient get _sb => Supabase.instance.client;

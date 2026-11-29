@@ -4,6 +4,7 @@ import '../personalization.dart';
 import '../theme.dart';
 import 'admin_screen.dart';
 import 'categories_screen.dart';
+import 'collections_screen.dart';
 import 'my_stuff_screen.dart';
 import 'providers_screen.dart';
 import 'settings_screen.dart';
@@ -68,6 +69,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               () => _open(const CategoriesScreen())),
           _tile(Icons.collections_bookmark_outlined, 'My Stuff', 'Watchlist, favourites & continue watching',
               () => _open(const MyStuffScreen())),
+          _tile(Icons.video_library_outlined, 'Collections', 'Your custom lists of movies, shows & anime',
+              () => _open(const CollectionsScreen())),
           _tile(Icons.cloud_upload_outlined, 'My Library', 'Upload & manage your own content',
               () => _open(const AdminScreen())),
           _tile(Icons.hub_outlined, 'Connected Providers', 'See every connected source',

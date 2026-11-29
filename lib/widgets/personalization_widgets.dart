@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'add_to_collection.dart';
 import '../cinemeta.dart';
 import '../itunes.dart';
 import '../jikan.dart';
@@ -176,6 +177,11 @@ class _SaveButtonsState extends State<SaveButtons> {
         icon: Icon(_inFav ? Icons.favorite : Icons.favorite_border,
             color: _inFav ? kAccent : Colors.white),
         onPressed: () => _toggle(kFavorite),
+      ),
+      IconButton(
+        tooltip: 'Add to collection',
+        icon: const Icon(Icons.playlist_add, color: Colors.white),
+        onPressed: () => showAddToCollection(context, widget.refBuilder()),
       ),
     ]);
   }
