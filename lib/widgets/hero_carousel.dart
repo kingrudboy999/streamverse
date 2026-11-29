@@ -186,7 +186,9 @@ class _HeroCarouselState extends State<HeroCarousel> {
       _loaded = true;
     });
     if (items.length > 1) {
-      _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+      // Hold each slide (playing its preview) for 20s before advancing — loops
+      // forever since the PageView is infinite.
+      _timer = Timer.periodic(const Duration(seconds: 20), (_) {
         if (!mounted || !_controller.hasClients) return;
         _controller.nextPage(
           duration: const Duration(milliseconds: 700),
