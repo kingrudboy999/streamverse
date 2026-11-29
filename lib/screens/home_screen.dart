@@ -16,6 +16,7 @@ import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
 import 'my_stuff_screen.dart';
+import 'providers_screen.dart';
 import 'search_screen.dart';
 import 'tv_browse_screen.dart';
 
@@ -32,7 +33,7 @@ class HomeScreen extends StatelessWidget {
     final tv = TvmazeService();
     final wiki = WikimediaService();
     return Scaffold(
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       appBar: AppBar(
         title: Row(
           children: const [
@@ -78,29 +79,29 @@ class HomeScreen extends StatelessWidget {
               MaterialPageRoute(builder: (_) => const MyStuffScreen()),
             ),
           ),
+          IconButton(
+            tooltip: 'Connected providers',
+            icon: const Icon(Icons.hub_outlined, size: 22),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ProvidersScreen()),
+            ),
+          ),
           const SizedBox(width: 4),
         ],
       ),
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          CurrentBanner(service: itunes),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           const _WatchlistRow(),
-          LibraryRow(service: library),
-          for (final c in kCurrentCategories)
-            CurrentRow(title: c.title, genre: c.genre, service: itunes),
-          _TvHeader(
-            onBrowse: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const TvBrowseScreen()),
-            ),
-          ),
-          TvShowRow(title: 'Top Rated TV Shows', loader: tv.topRated),
-          TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
+          // ---- AVAILABLE NOW: verified playable + downloadable sources ----
           const _SectionHeader(
-            'Free to Stream & Download',
-            'Public-domain classics — watch and download, no account needed',
+            'Available Now — Play & Download',
+            'Verified free & licensed sources you can stream and download right now',
+            icon: Icons.play_circle_fill,
+            divider: false,
           ),
+          LibraryRow(service: library),
           for (final category in kCategories)
             ContentRow(
               title: category.title,
@@ -113,6 +114,23 @@ class HomeScreen extends StatelessWidget {
             query: 'feature film',
             service: wiki,
           ),
+          // ---- DISCOVER: metadata only (info + where to watch) ----
+          const _SectionHeader(
+            'Discover — Info & Where to Watch',
+            'Catalogue entries (not full video). Tap to find a legal source or where to watch.',
+            icon: Icons.travel_explore,
+          ),
+          CurrentBanner(service: itunes),
+          const SizedBox(height: 8),
+          for (final c in kCurrentCategories)
+            CurrentRow(title: c.title, genre: c.genre, service: itunes),
+          _TvHeader(
+            onBrowse: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const TvBrowseScreen()),
+            ),
+          ),
+          TvShowRow(title: 'Top Rated TV Shows', loader: tv.topRated),
+          TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
           const _Footer(),
         ],
       ),
@@ -123,24 +141,29 @@ class HomeScreen extends StatelessWidget {
 class _SectionHeader extends StatelessWidget {
   final String title;
   final String subtitle;
-  const _SectionHeader(this.title, this.subtitle);
+  final IconData icon;
+  final bool divider;
+  const _SectionHeader(this.title, this.subtitle,
+      {this.icon = Icons.download_for_offline, this.divider = true});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(height: 1, color: kSurfaceAlt),
-          const SizedBox(height: 16),
+          if (divider) Container(height: 1, color: kSurfaceAlt),
+          if (divider) const SizedBox(height: 16),
           Row(
             children: [
-              const Icon(Icons.download_for_offline, color: kAccent, size: 22),
+              Icon(icon, color: kAccent, size: 22),
               const SizedBox(width: 8),
-              Text(title,
-                  style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+              Expanded(
+                child: Text(title,
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+              ),
             ],
           ),
           const SizedBox(height: 4),
