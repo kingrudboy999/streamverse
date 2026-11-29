@@ -345,10 +345,15 @@ class _HeroSlideState extends State<_HeroSlide> {
   @override
   void didUpdateWidget(_HeroSlide old) {
     super.didUpdateWidget(old);
-    if (widget.isActive && !old.isActive) {
-      _startPreview();
-    } else if (!widget.isActive && old.isActive) {
+    // The movie backing this slide can change when the banner swaps its seed
+    // for the real current-movie data — restart the preview for the new title.
+    final itemChanged = old.item.poster != widget.item.poster ||
+        old.item.title != widget.item.title;
+    if (!widget.isActive && old.isActive) {
       _stopPreview();
+    } else if (widget.isActive && (!old.isActive || itemChanged)) {
+      if (itemChanged) _stopPreview();
+      _startPreview();
     }
     if (widget.muted != old.muted && _video != null) {
       _video!.setVolume(widget.muted ? 0 : 1);

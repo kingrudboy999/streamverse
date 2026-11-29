@@ -1,5 +1,16 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+/// Builds an iTunes request URL. On web we route through our same-origin
+/// `/api/itunes` proxy so ad/privacy blockers (which commonly block
+/// itunes.apple.com) can't stop current-movie data & previews from loading.
+Uri _itunesUri(String path) {
+  if (kIsWeb) {
+    return Uri.base.resolve('/api/itunes').replace(queryParameters: {'path': path});
+  }
+  return Uri.parse('https://itunes.apple.com$path');
+}
 
 /// Current / recent movies via Apple's free iTunes feeds (no API key, CORS-enabled).
 /// These titles are copyrighted, so StreamVerse shows posters, details and the
@@ -60,9 +71,7 @@ class ItunesService {
   /// A ranked feed of current top movies, optionally filtered by iTunes genre id.
   Future<List<CurrentMovie>> feed({int? genre, int limit = 100}) async {
     final genrePart = genre != null ? 'genre=$genre/' : '';
-    final uri = Uri.parse(
-      'https://itunes.apple.com/us/rss/topmovies/limit=$limit/${genrePart}json',
-    );
+    final uri = _itunesUri('/us/rss/topmovies/limit=$limit/${genrePart}json');
     final res = await http.get(uri);
     if (res.statusCode != 200) {
       throw Exception('feed failed (${res.statusCode})');
@@ -102,8 +111,8 @@ class ItunesService {
   /// Search current/catalogue movies (works from end-user browsers; Apple
   /// blocks this endpoint from datacenter IPs, so results may be empty there).
   Future<List<CurrentMovie>> search(String term, {int limit = 40}) async {
-    final uri = Uri.parse(
-      'https://itunes.apple.com/search?term=${Uri.encodeQueryComponent(term)}'
+    final uri = _itunesUri(
+      '/search?term=${Uri.encodeQueryComponent(term)}'
       '&media=movie&entity=movie&limit=$limit&country=us',
     );
     try {
@@ -134,7 +143,7 @@ class ItunesService {
 
   /// Full details (synopsis, trailer, rating) for one title.
   Future<CurrentMovieDetail> lookup(String id) async {
-    final uri = Uri.parse('https://itunes.apple.com/lookup?id=$id&country=us');
+    final uri = _itunesUri('/lookup?id=$id&country=us');
     final res = await http.get(uri);
     if (res.statusCode != 200) {
       throw Exception('lookup failed (${res.statusCode})');
