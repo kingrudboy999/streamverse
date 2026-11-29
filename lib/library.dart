@@ -11,6 +11,7 @@ class LibraryMovie {
   final String? posterUrl;
   final String? videoUrl;
   final String? quality;
+  final bool isSeries;
 
   const LibraryMovie({
     required this.id,
@@ -21,6 +22,7 @@ class LibraryMovie {
     this.posterUrl,
     this.videoUrl,
     this.quality,
+    this.isSeries = false,
   });
 
   factory LibraryMovie.fromRow(Map<String, dynamic> r) {
@@ -34,8 +36,40 @@ class LibraryMovie {
       posterUrl: r['poster_url']?.toString(),
       videoUrl: r['video_url']?.toString(),
       quality: r['quality']?.toString(),
+      isSeries: r['is_series'] == true,
     );
   }
+}
+
+/// A single episode of a series in the owner's library.
+class LibraryEpisode {
+  final String id;
+  final int season;
+  final int episode;
+  final String? title;
+  final String? videoUrl;
+
+  const LibraryEpisode({
+    required this.id,
+    required this.season,
+    required this.episode,
+    this.title,
+    this.videoUrl,
+  });
+
+  factory LibraryEpisode.fromRow(Map<String, dynamic> r) {
+    int asInt(dynamic v, int fallback) =>
+        v is int ? v : int.tryParse(v?.toString() ?? '') ?? fallback;
+    return LibraryEpisode(
+      id: r['id'].toString(),
+      season: asInt(r['season'], 1),
+      episode: asInt(r['episode'], 1),
+      title: r['title']?.toString(),
+      videoUrl: r['video_url']?.toString(),
+    );
+  }
+
+  String get label => (title == null || title!.isEmpty) ? 'Episode $episode' : title!;
 }
 
 /// Reads/writes the owner's movie library (Supabase Postgres + Storage).
@@ -91,6 +125,58 @@ class LibraryService {
       'poster_url': posterUrl,
       'video_url': videoUrl,
       'quality': quality,
+      'is_series': false,
     });
+  }
+
+  /// Creates a series shell (no single video) and returns its id.
+  Future<String> addSeries({
+    required String title,
+    String? description,
+    int? year,
+    String? genre,
+    String? posterUrl,
+  }) async {
+    final row = await _sb
+        .from('movies')
+        .insert({
+          'title': title,
+          'description': description,
+          'year': year,
+          'genre': genre,
+          'poster_url': posterUrl,
+          'is_series': true,
+        })
+        .select('id')
+        .single();
+    return row['id'].toString();
+  }
+
+  Future<void> addEpisode({
+    required String movieId,
+    required int season,
+    required int episode,
+    String? title,
+    required String videoUrl,
+  }) async {
+    await _sb.from('episodes').insert({
+      'movie_id': movieId,
+      'season': season,
+      'episode': episode,
+      'title': title,
+      'video_url': videoUrl,
+    });
+  }
+
+  Future<List<LibraryEpisode>> listEpisodes(String movieId) async {
+    final rows = await _sb
+        .from('episodes')
+        .select()
+        .eq('movie_id', movieId)
+        .order('season')
+        .order('episode');
+    return (rows as List)
+        .map((r) => LibraryEpisode.fromRow(r as Map<String, dynamic>))
+        .toList();
   }
 }
