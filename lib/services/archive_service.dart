@@ -88,7 +88,9 @@ class ArchiveService {
           .replaceAll(RegExp(r'_(512|256|64)kb$', caseSensitive: false), '')
           .toLowerCase();
 
+      final height = int.tryParse(file['height']?.toString() ?? '');
       double score = extScore;
+      if (height != null) score += height / 1000; // strongly prefer higher resolution
       if (!lower.contains('.ia.')) score += 0.2; // prefer the plain encode
       if (!lower.contains('kb.')) score += 0.1; // prefer full-bitrate
 
@@ -99,6 +101,7 @@ class ArchiveService {
         downloadUrl: downloadUrl(id, name),
         format: file['format']?.toString() ?? '',
         sizeBytes: size,
+        height: height,
         score: score,
       );
 

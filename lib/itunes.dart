@@ -99,6 +99,39 @@ class ItunesService {
     );
   }
 
+  /// Search current/catalogue movies (works from end-user browsers; Apple
+  /// blocks this endpoint from datacenter IPs, so results may be empty there).
+  Future<List<CurrentMovie>> search(String term, {int limit = 40}) async {
+    final uri = Uri.parse(
+      'https://itunes.apple.com/search?term=${Uri.encodeQueryComponent(term)}'
+      '&media=movie&entity=movie&limit=$limit&country=us',
+    );
+    try {
+      final res = await http.get(uri);
+      if (res.statusCode != 200) return const [];
+      final data = json.decode(res.body) as Map<String, dynamic>;
+      final results = data['results'] as List? ?? const [];
+      return results
+          .map<CurrentMovie>((r) {
+            final m = r as Map<String, dynamic>;
+            final art = (m['artworkUrl100'] ?? m['artworkUrl60'] ?? '').toString();
+            final date = m['releaseDate']?.toString();
+            return CurrentMovie(
+              id: (m['trackId'] ?? '').toString(),
+              title: (m['trackName'] ?? 'Untitled').toString(),
+              posterUrl: hiResArtwork(art),
+              genre: m['primaryGenreName']?.toString(),
+              year: (date != null && date.length >= 4) ? date.substring(0, 4) : null,
+              appleUrl: m['trackViewUrl']?.toString(),
+            );
+          })
+          .where((m) => m.id.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Full details (synopsis, trailer, rating) for one title.
   Future<CurrentMovieDetail> lookup(String id) async {
     final uri = Uri.parse('https://itunes.apple.com/lookup?id=$id&country=us');

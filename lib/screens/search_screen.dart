@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../itunes.dart';
 import '../models/title_item.dart';
 import '../services/archive_service.dart';
 import '../theme.dart';
+import '../widgets/current_widgets.dart';
 import '../widgets/poster_card.dart';
 
-/// Search across the Internet Archive movie & TV catalogue.
+/// Search across current/recent movies (iTunes) and the free downloadable
+/// public-domain library (Internet Archive).
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
@@ -14,9 +17,12 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  final _service = ArchiveService();
+  final _archive = ArchiveService();
+  final _itunes = ItunesService();
   final _controller = TextEditingController();
-  Future<List<TitleItem>>? _future;
+
+  Future<List<CurrentMovie>>? _currentFuture;
+  Future<List<TitleItem>>? _archiveFuture;
   String _lastQuery = '';
 
   @override
@@ -30,11 +36,9 @@ class _SearchScreenState extends State<SearchScreen> {
     if (query.isEmpty) return;
     setState(() {
       _lastQuery = query;
-      _future = _service.search(
-        '($query) AND mediatype:(movies)',
-        rows: 40,
-        sort: 'downloads desc',
-      );
+      _currentFuture = _itunes.search(query, limit: 40);
+      _archiveFuture =
+          _archive.search('($query) AND mediatype:(movies)', rows: 40, sort: 'downloads desc');
     });
   }
 
@@ -49,7 +53,7 @@ class _SearchScreenState extends State<SearchScreen> {
           textInputAction: TextInputAction.search,
           onSubmitted: _run,
           decoration: const InputDecoration(
-            hintText: 'Search movies & shows',
+            hintText: 'Search any movie (1960–2026)…',
             hintStyle: TextStyle(color: kMuted),
             border: InputBorder.none,
           ),
@@ -62,7 +66,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ],
       ),
-      body: _future == null ? _empty() : _results(),
+      body: _archiveFuture == null ? _empty() : _results(),
     );
   }
 
@@ -70,7 +74,8 @@ class _SearchScreenState extends State<SearchScreen> {
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            'Find any public-domain movie or classic TV show.',
+            'Search any movie — watch trailers for current releases, '
+            'or stream & download the free classics.',
             textAlign: TextAlign.center,
             style: TextStyle(color: kMuted, fontSize: 15),
           ),
@@ -78,31 +83,85 @@ class _SearchScreenState extends State<SearchScreen> {
       );
 
   Widget _results() {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 40),
+      children: [
+        _currentSection(),
+        _archiveSection(),
+      ],
+    );
+  }
+
+  Widget _currentSection() {
+    return FutureBuilder<List<CurrentMovie>>(
+      future: _currentFuture,
+      builder: (context, snapshot) {
+        final items = snapshot.data ?? const [];
+        if (snapshot.connectionState == ConnectionState.waiting || items.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header('Current & Recent — Trailers + Where to Watch'),
+            _grid(items.length, (i) => CurrentCard(movie: items[i])),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _archiveSection() {
     return FutureBuilder<List<TitleItem>>(
-      future: _future,
+      future: _archiveFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          );
         }
         final items = snapshot.data ?? const [];
         if (items.isEmpty) {
-          return Center(
-            child: Text('No results for "$_lastQuery".',
-                style: const TextStyle(color: kMuted)),
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'No free downloads found for "$_lastQuery". '
+              'Try a classic title, or check the Current section above.',
+              style: const TextStyle(color: kMuted),
+            ),
           );
         }
-        return GridView.builder(
-          padding: const EdgeInsets.all(16),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 150,
-            childAspectRatio: 0.52,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-          ),
-          itemCount: items.length,
-          itemBuilder: (_, i) => PosterCard(item: items[i], width: double.infinity),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header('Free to Stream & Download'),
+            _grid(items.length, (i) => PosterCard(item: items[i], width: double.infinity)),
+          ],
         );
       },
+    );
+  }
+
+  Widget _header(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+        child: Text(text,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+      );
+
+  Widget _grid(int count, Widget Function(int) builder) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 150,
+        childAspectRatio: 0.52,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+      ),
+      itemCount: count,
+      itemBuilder: (_, i) => builder(i),
     );
   }
 }

@@ -153,6 +153,29 @@ class _DetailScreenState extends State<DetailScreen> {
 
   Widget _primaryAction(TitleDetail detail) {
     final first = detail.videos.first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: kAccent,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text('${first.qualityLabel} • Best available',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _playDownloadRow(detail, first),
+      ],
+    );
+  }
+
+  Widget _playDownloadRow(TitleDetail detail, VideoFile first) {
     return Row(
       children: [
         Expanded(
@@ -279,9 +302,10 @@ class _DetailScreenState extends State<DetailScreen> {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
-        subtitle: file.sizeLabel.isEmpty
-            ? null
-            : Text(file.sizeLabel, style: const TextStyle(color: kMuted, fontSize: 12)),
+        subtitle: Text(
+          [file.qualityLabel, if (file.sizeLabel.isNotEmpty) file.sizeLabel].join('  •  '),
+          style: const TextStyle(color: kMuted, fontSize: 12),
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

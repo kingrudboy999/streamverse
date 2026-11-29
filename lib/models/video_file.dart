@@ -10,6 +10,7 @@ class VideoFile {
   final String format;
   final int? sizeBytes;
   final double score; // used only to pick the best variant of the same content
+  final int? height; // vertical resolution in px, when archive reports it
   final int? season;
   final int? episode;
   final String label;
@@ -22,6 +23,7 @@ class VideoFile {
     required this.label,
     this.sizeBytes,
     this.score = 0,
+    this.height,
     this.season,
     this.episode,
   });
@@ -32,6 +34,7 @@ class VideoFile {
     required String downloadUrl,
     required String format,
     int? sizeBytes,
+    int? height,
     double score = 0,
   }) {
     final match =
@@ -48,6 +51,7 @@ class VideoFile {
       downloadUrl: downloadUrl,
       format: format,
       sizeBytes: sizeBytes,
+      height: height,
       score: score,
       season: season,
       episode: episode,
@@ -56,6 +60,17 @@ class VideoFile {
   }
 
   bool get isEpisode => season != null && episode != null;
+
+  /// Honest resolution badge based on the best available source.
+  String get qualityLabel {
+    final h = height;
+    if (h == null || h <= 0) return 'SD';
+    if (h >= 2160) return '4K';
+    if (h >= 1080) return '1080p';
+    if (h >= 720) return '720p';
+    if (h >= 480) return '480p';
+    return 'SD';
+  }
 
   String get sizeLabel {
     final b = sizeBytes;
