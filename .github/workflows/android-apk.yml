@@ -35,6 +35,16 @@ jobs:
           echo "----- manifest -----"
           cat "$M"
 
+      - name: Raise compileSdk (plugins require 36+)
+        run: |
+          for f in android/app/build.gradle.kts android/app/build.gradle; do
+            if [ -f "$f" ]; then
+              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' "$f"
+              sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 36/' "$f"
+              echo "--- $f ---"; grep -n "compileSdk" "$f" || true
+            fi
+          done
+
       - name: Get dependencies
         run: flutter pub get
 
