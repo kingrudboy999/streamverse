@@ -1,7 +1,4 @@
-// Edge proxy for Internet Archive video files.
-// archive.org redirects downloads to a data node that drops CORS headers,
-// so we stream the bytes through our own origin and forward Range requests
-// to keep seeking/scrubbing working.
+// Edge proxy for Internet Archive video files (forwards Range for seeking).
 export const config = { runtime: 'edge' };
 
 export default async function handler(request) {
@@ -14,20 +11,27 @@ export default async function handler(request) {
     `https://archive.org/download/${encodeURIComponent(id)}/${encodeURIComponent(file)}`;
 
   const range = request.headers.get('range');
-  const upstream = await fetch(target, {
-    headers: range ? { Range: range } : {},
-    redirect: 'follow',
-  });
+  try {
+    const reqHeaders = { 'User-Agent': 'Mozilla/5.0 (StreamVerse)' };
+    if (range) reqHeaders['Range'] = range;
+    const upstream = await fetch(target, { headers: reqHeaders, redirect: 'follow' });
 
-  const headers = new Headers();
-  for (const h of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'Last-Modified', 'ETag']) {
-    const v = upstream.headers.get(h);
-    if (v) headers.set(h, v);
+    if (upstream.status >= 400) {
+      return new Response(`upstream ${upstream.status} :: ${target}`, { status: 502 });
+    }
+
+    const headers = new Headers();
+    for (const h of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'Last-Modified', 'ETag']) {
+      const v = upstream.headers.get(h);
+      if (v) headers.set(h, v);
+    }
+    if (!headers.has('Accept-Ranges')) headers.set('Accept-Ranges', 'bytes');
+    if (!headers.has('Content-Type')) headers.set('Content-Type', 'video/mp4');
+    headers.set('Access-Control-Allow-Origin', '*');
+    headers.set('Cache-Control', 'public, max-age=3600');
+
+    return new Response(upstream.body, { status: upstream.status, headers });
+  } catch (e) {
+    return new Response(`fetch error: ${e && e.message ? e.message : e}`, { status: 502 });
   }
-  if (!headers.has('Accept-Ranges')) headers.set('Accept-Ranges', 'bytes');
-  if (!headers.has('Content-Type')) headers.set('Content-Type', 'video/mp4');
-  headers.set('Access-Control-Allow-Origin', '*');
-  headers.set('Cache-Control', 'public, max-age=3600');
-
-  return new Response(upstream.body, { status: upstream.status, headers });
 }
