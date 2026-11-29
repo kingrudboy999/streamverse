@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../downloads/download_actions.dart';
 import '../personalization.dart';
 import '../theme.dart';
 import '../widgets/personalization_widgets.dart';
@@ -104,7 +105,7 @@ class WikiDetailScreen extends StatelessWidget {
                           backgroundColor: kSurfaceAlt,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14)),
-                      onPressed: () => _open(video.url),
+                      onPressed: () => startDownload(context, video.url, video.title),
                       icon: const Icon(Icons.download_rounded),
                       label: const Text('Download'),
                     ),

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../downloads/download_actions.dart';
 import '../screens/admin_screen.dart';
 import '../screens/player_screen.dart';
 import '../source_resolver.dart';
@@ -165,8 +166,7 @@ class _SourcesSheet extends StatelessWidget {
                 style: FilledButton.styleFrom(
                     backgroundColor: kSurface, foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 10)),
-                onPressed: () => launchUrl(Uri.parse(s.downloadUrl),
-                    webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication),
+                onPressed: () => startDownload(context, s.downloadUrl, s.label),
                 icon: const Icon(Icons.download_rounded, size: 18),
                 label: const Text('Download'),
               ),

@@ -19,6 +19,7 @@ import '../widgets/tv_widgets.dart';
 import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
+import 'downloads_screen.dart';
 import 'my_stuff_screen.dart';
 import 'player_screen.dart';
 import 'providers_screen.dart';
@@ -84,6 +85,13 @@ class HomeScreen extends StatelessWidget {
             icon: const Icon(Icons.person_outline, size: 24),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const MyStuffScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Downloads',
+            icon: const Icon(Icons.download_outlined, size: 24),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const DownloadsScreen()),
             ),
           ),
           IconButton(

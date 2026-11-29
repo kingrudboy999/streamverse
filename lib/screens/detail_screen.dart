@@ -1,7 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-
+import '../downloads/download_actions.dart';
 import '../models/title_detail.dart';
 import '../models/title_item.dart';
 import '../models/video_file.dart';
@@ -51,11 +50,7 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   Future<void> _download(VideoFile file) async {
-    await launchUrl(
-      Uri.parse(file.downloadUrl),
-      webOnlyWindowName: '_blank',
-      mode: LaunchMode.externalApplication,
-    );
+    await startDownload(context, file.downloadUrl, file.name);
   }
 
   @override

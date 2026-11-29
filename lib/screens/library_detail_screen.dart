@@ -1,8 +1,8 @@
 import 'dart:collection';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../downloads/download_actions.dart';
 import '../library.dart';
 import '../personalization.dart';
 import '../theme.dart';
@@ -33,8 +33,7 @@ class _LibraryDetailScreenState extends State<LibraryDetailScreen> {
   }
 
   Future<void> _download(String url) async {
-    await launchUrl(Uri.parse(url),
-        webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication);
+    await startDownload(context, url, '${widget.movie.title}.mp4');
   }
 
   void _play(String url, String title) {
