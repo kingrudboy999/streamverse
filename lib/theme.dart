@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-/// StreamVerse design tokens — a cinematic, purple-accented identity.
-const Color kAccent = Color(0xFF7C5CFF); // signature violet
-const Color kAccentSoft = Color(0xFFB14DFF); // gradient partner
-const Color kAccent2 = Color(0xFF22D3EE); // cool secondary highlight
-const Color kBackground = Color(0xFF0A0A0F); // near-black
-const Color kSurface = Color(0xFF14141C); // cards / sheets
-const Color kSurfaceAlt = Color(0xFF20202E); // chips / wells
-const Color kMuted = Color(0xFF9B9BB4); // secondary text
+/// StreamVerse design tokens — original red accent, cinematic dark surfaces.
+const Color kAccent = Color(0xFFE50914); // signature red
+const Color kAccentSoft = Color(0xFFB00710); // gradient partner (deep red)
+const Color kAccent2 = Color(0xFFFF5252); // red highlight
+const Color kBackground = Color(0xFF0B0B0F); // near-black
+const Color kSurface = Color(0xFF17171F); // cards / sheets
+const Color kSurfaceAlt = Color(0xFF20202B); // chips / wells
+const Color kMuted = Color(0xFF9A9AA7); // secondary text
 
 /// Brand gradient used for the logo, primary accents and highlights.
 const LinearGradient kBrandGradient = LinearGradient(
