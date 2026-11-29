@@ -36,6 +36,11 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<List<WikiVideo>>? _wikiFuture;
   Future<List<Anime>>? _animeFuture;
   String _lastQuery = '';
+  final List<String> _history = [];
+  static const _suggestions = [
+    'Action', 'Comedy', 'Horror', 'Charlie Chaplin', 'Nosferatu',
+    'Night of the Living Dead', 'Naruto', 'Documentary', 'Western', 'Sci-Fi',
+  ];
 
   @override
   void dispose() {
@@ -46,8 +51,12 @@ class _SearchScreenState extends State<SearchScreen> {
   void _run(String raw) {
     final query = raw.trim();
     if (query.isEmpty) return;
+    _controller.text = query;
     setState(() {
       _lastQuery = query;
+      _history.remove(query);
+      _history.insert(0, query);
+      if (_history.length > 8) _history.removeLast();
       _currentFuture = _itunes.search(query, limit: 40);
       _tvFuture = _tv.search(query);
       _wikiFuture = _wiki.search(query, limit: 20);
@@ -85,16 +94,35 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _empty() => const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32),
-          child: Text(
-            'Search any movie — watch trailers for current releases, '
-            'or stream & download the free classics.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: kMuted, fontSize: 15),
-          ),
+  Widget _empty() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text(
+          'Search movies, TV, anime & free films. Watch/download what has a legal '
+          'source; find where to watch the rest.',
+          style: TextStyle(color: kMuted, fontSize: 14, height: 1.4),
         ),
+        const SizedBox(height: 22),
+        if (_history.isNotEmpty) ...[
+          const Text('Recent', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: _history.map((q) => _chip(q, recent: true)).toList()),
+          const SizedBox(height: 22),
+        ],
+        const Text('Try searching', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: _suggestions.map((q) => _chip(q)).toList()),
+      ],
+    );
+  }
+
+  Widget _chip(String q, {bool recent = false}) => ActionChip(
+        backgroundColor: kSurface,
+        side: BorderSide.none,
+        avatar: Icon(recent ? Icons.history : Icons.search, size: 16, color: kMuted),
+        label: Text(q, style: const TextStyle(color: Colors.white)),
+        onPressed: () => _run(q),
       );
 
   Widget _results() {

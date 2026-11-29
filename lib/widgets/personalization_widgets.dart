@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../itunes.dart';
 import '../jikan.dart';
@@ -145,8 +146,13 @@ class _SaveButtonsState extends State<SaveButtons> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_ready) return const SizedBox(width: 96, height: 40);
+    if (!_ready) return const SizedBox(width: 136, height: 40);
     return Row(mainAxisSize: MainAxisSize.min, children: [
+      IconButton(
+        tooltip: 'Share',
+        icon: const Icon(Icons.ios_share, color: Colors.white),
+        onPressed: _share,
+      ),
       IconButton(
         tooltip: 'Watchlist',
         icon: Icon(_inWatch ? Icons.bookmark_added : Icons.bookmark_add_outlined,
@@ -160,6 +166,18 @@ class _SaveButtonsState extends State<SaveButtons> {
         onPressed: () => _toggle(kFavorite),
       ),
     ]);
+  }
+
+  Future<void> _share() async {
+    final ref = widget.refBuilder();
+    await Clipboard.setData(ClipboardData(
+      text: '${ref.title} — on StreamVerse: https://streamverse-pied-phi.vercel.app',
+    ));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Link copied to clipboard')),
+      );
+    }
   }
 }
 

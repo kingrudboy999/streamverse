@@ -107,6 +107,12 @@ class HomeScreen extends StatelessWidget {
             divider: false,
           ),
           LibraryRow(service: library),
+          ContentRow(
+            title: 'Recently Added',
+            query: 'collection:(feature_films) AND mediatype:(movies)',
+            sort: 'addeddate desc',
+            service: archive,
+          ),
           for (final category in kCategories)
             ContentRow(
               title: category.title,
