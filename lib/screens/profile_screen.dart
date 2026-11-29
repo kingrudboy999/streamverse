@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../personalization.dart';
 import '../theme.dart';
 import 'admin_screen.dart';
+import 'categories_screen.dart';
 import 'my_stuff_screen.dart';
 import 'providers_screen.dart';
+import 'settings_screen.dart';
 
 /// Profile / account tab.
 class ProfileScreen extends StatefulWidget {
@@ -62,12 +64,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
               icon: const Icon(Icons.login),
               label: const Text('Sign in / Create account'),
             ),
+          _tile(Icons.category_outlined, 'Categories', 'Browse movies by genre',
+              () => _open(const CategoriesScreen())),
           _tile(Icons.collections_bookmark_outlined, 'My Stuff', 'Watchlist, favourites & continue watching',
               () => _open(const MyStuffScreen())),
           _tile(Icons.cloud_upload_outlined, 'My Library', 'Upload & manage your own content',
               () => _open(const AdminScreen())),
           _tile(Icons.hub_outlined, 'Connected Providers', 'See every connected source',
               () => _open(const ProvidersScreen())),
+          _tile(Icons.settings_outlined, 'Settings', 'Account, legal & app info',
+              () => _open(const SettingsScreen())),
           if (signedIn)
             _tile(Icons.logout, 'Sign out', null, () async {
               await _svc.signOut();

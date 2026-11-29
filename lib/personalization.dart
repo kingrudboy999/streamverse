@@ -43,6 +43,8 @@ class PersonalizationService {
   Future<void> signUp(String email, String password) =>
       _sb.auth.signUp(email: email, password: password);
   Future<void> signOut() => _sb.auth.signOut();
+  Future<void> resetPassword(String email) =>
+      _sb.auth.resetPasswordForEmail(email);
 
   Future<bool> contains(String list, String refId) async {
     final uid = _uid;

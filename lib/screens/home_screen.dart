@@ -23,6 +23,7 @@ import '../widgets/tv_widgets.dart';
 import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
+import 'categories_screen.dart';
 import 'downloads_screen.dart';
 import 'free_movie_detail_screen.dart';
 import 'free_movies_screen.dart';
@@ -77,6 +78,13 @@ class HomeScreen extends StatelessWidget {
             icon: const Icon(Icons.search, size: 26),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const SearchScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Categories',
+            icon: const Icon(Icons.category_outlined, size: 24),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const CategoriesScreen()),
             ),
           ),
           IconButton(

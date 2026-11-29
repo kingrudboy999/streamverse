@@ -17,6 +17,7 @@ class ArchiveService {
   Future<List<TitleItem>> search(
     String query, {
     int rows = 24,
+    int page = 1,
     String sort = 'downloads desc',
   }) async {
     final buffer = StringBuffer()
@@ -26,7 +27,7 @@ class ArchiveService {
     }
     buffer
       ..write('&sort[]=${Uri.encodeQueryComponent(sort)}')
-      ..write('&rows=$rows&page=1&output=json');
+      ..write('&rows=$rows&page=$page&output=json');
 
     final uri = Uri.parse('$base/advancedsearch.php?$buffer');
     final res = await http.get(uri);
