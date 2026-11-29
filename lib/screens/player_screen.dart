@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
@@ -6,13 +7,13 @@ import 'package:video_player/video_player.dart';
 import '../personalization.dart';
 import '../theme.dart';
 
-/// Full-screen video player with scrubbing, play/pause, download, and
-/// Continue-Watching progress (saves position + auto-resumes when signed in).
+/// Full-screen video player (Chewie): fullscreen, playback-speed, scrubbing,
+/// buffering, plus Continue-Watching progress (saves position + auto-resumes).
 class PlayerScreen extends StatefulWidget {
   final String url;
   final String title;
   final String? downloadLink;
-  final bool track; // save/restore progress for Continue Watching
+  final bool track;
   final String? trackKind;
   final String? trackPoster;
 
@@ -31,10 +32,10 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late final VideoPlayerController _controller;
+  late final VideoPlayerController _vp;
+  ChewieController? _chewie;
   final _personal = PersonalizationService();
   bool _ready = false;
-  bool _controlsVisible = true;
   String? _error;
   Timer? _saveTimer;
 
@@ -43,34 +44,47 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
-      ..initialize().then((_) async {
-        if (!mounted) return;
-        if (_tracking) {
-          final resume = await _personal.progressSeconds(widget.url);
-          if (resume != null && resume > 0) {
-            await _controller.seekTo(Duration(seconds: resume));
-          }
-        }
-        if (!mounted) return;
-        setState(() => _ready = true);
-        _controller.play();
-        if (_tracking) {
-          _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
-        }
-      }).catchError((Object e) {
-        if (!mounted) return;
-        setState(() => _error = 'This file could not be played in the browser.');
-      });
-    _controller.addListener(_tick);
+    _vp = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _init();
   }
 
-  void _tick() {
-    if (mounted) setState(() {});
+  Future<void> _init() async {
+    try {
+      await _vp.initialize();
+      int resume = 0;
+      if (_tracking) {
+        final r = await _personal.progressSeconds(widget.url);
+        if (r != null && r > 0) resume = r;
+      }
+      if (!mounted) return;
+      _chewie = ChewieController(
+        videoPlayerController: _vp,
+        autoPlay: true,
+        looping: false,
+        allowFullScreen: true,
+        allowPlaybackSpeedChanging: true,
+        startAt: Duration(seconds: resume),
+        aspectRatio: _vp.value.aspectRatio == 0 ? 16 / 9 : _vp.value.aspectRatio,
+        materialProgressColors: ChewieProgressColors(
+          playedColor: kAccent,
+          handleColor: kAccent,
+          bufferedColor: Colors.white30,
+          backgroundColor: Colors.white24,
+        ),
+        placeholder: Container(color: Colors.black),
+        errorBuilder: (context, msg) => _errorView(),
+      );
+      setState(() => _ready = true);
+      if (_tracking) {
+        _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'This file could not be played in the browser.');
+    }
   }
 
   void _saveProgress() {
-    if (!_tracking || !_controller.value.isInitialized) return;
+    if (!_tracking || !_vp.value.isInitialized) return;
     _personal.saveProgress(
       refId: widget.url,
       kind: widget.trackKind,
@@ -78,23 +92,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
       posterUrl: widget.trackPoster,
       playUrl: widget.url,
       downloadUrl: widget.downloadLink,
-      position: _controller.value.position.inSeconds,
-      duration: _controller.value.duration.inSeconds,
+      position: _vp.value.position.inSeconds,
+      duration: _vp.value.duration.inSeconds,
     );
   }
 
   @override
   void dispose() {
     _saveTimer?.cancel();
-    if (_tracking && _controller.value.isInitialized) _saveProgress();
-    _controller.removeListener(_tick);
-    _controller.dispose();
+    if (_tracking && _vp.value.isInitialized) _saveProgress();
+    _chewie?.dispose();
+    _vp.dispose();
     super.dispose();
   }
 
   Future<void> _download() async {
-    final uri = Uri.parse(widget.downloadLink ?? widget.url);
-    await launchUrl(uri, webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication);
+    await launchUrl(Uri.parse(widget.downloadLink ?? widget.url),
+        webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication);
   }
 
   @override
@@ -112,20 +126,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
         ],
       ),
-      body: Center(child: _body()),
+      body: Center(
+        child: _error != null
+            ? _errorView()
+            : (_ready && _chewie != null)
+                ? Chewie(controller: _chewie!)
+                : const CircularProgressIndicator(),
+      ),
     );
   }
 
-  Widget _body() {
-    if (_error != null) {
-      return Padding(
+  Widget _errorView() => Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.error_outline, color: kMuted, size: 48),
             const SizedBox(height: 12),
-            Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: kMuted)),
+            const Text('This file could not be played in the browser.',
+                textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: _download,
@@ -135,86 +154,4 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ],
         ),
       );
-    }
-
-    if (!_ready) {
-      return const CircularProgressIndicator();
-    }
-
-    return GestureDetector(
-      onTap: () => setState(() => _controlsVisible = !_controlsVisible),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AspectRatio(
-            aspectRatio: _controller.value.aspectRatio == 0
-                ? 16 / 9
-                : _controller.value.aspectRatio,
-            child: VideoPlayer(_controller),
-          ),
-          if (_controlsVisible) _controls(),
-        ],
-      ),
-    );
-  }
-
-  Widget _controls() {
-    final value = _controller.value;
-    final position = value.position;
-    final duration = value.duration;
-    return Positioned.fill(
-      child: Container(
-        color: Colors.black26,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Spacer(),
-            IconButton(
-              iconSize: 64,
-              color: Colors.white,
-              icon: Icon(value.isPlaying
-                  ? Icons.pause_circle_filled
-                  : Icons.play_circle_fill),
-              onPressed: () => setState(
-                () => value.isPlaying ? _controller.pause() : _controller.play(),
-              ),
-            ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Text(_fmt(position), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: VideoProgressIndicator(
-                        _controller,
-                        allowScrubbing: true,
-                        colors: const VideoProgressColors(
-                          playedColor: kAccent,
-                          bufferedColor: Colors.white30,
-                          backgroundColor: Colors.white12,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Text(_fmt(duration), style: const TextStyle(color: Colors.white, fontSize: 12)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _fmt(Duration d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    final h = d.inHours;
-    final m = two(d.inMinutes.remainder(60));
-    final s = two(d.inSeconds.remainder(60));
-    return h > 0 ? '$h:$m:$s' : '$m:$s';
-  }
 }

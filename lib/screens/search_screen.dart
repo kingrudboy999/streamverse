@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../itunes.dart';
+import '../jikan.dart';
 import '../models/title_item.dart';
 import '../services/archive_service.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
+import '../widgets/anime_widgets.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/poster_card.dart';
 import '../widgets/tv_widgets.dart';
@@ -25,12 +27,14 @@ class _SearchScreenState extends State<SearchScreen> {
   final _itunes = ItunesService();
   final _tv = TvmazeService();
   final _wiki = WikimediaService();
+  final _jikan = JikanService();
   final _controller = TextEditingController();
 
   Future<List<CurrentMovie>>? _currentFuture;
   Future<List<TitleItem>>? _archiveFuture;
   Future<List<TvShow>>? _tvFuture;
   Future<List<WikiVideo>>? _wikiFuture;
+  Future<List<Anime>>? _animeFuture;
   String _lastQuery = '';
 
   @override
@@ -47,6 +51,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _currentFuture = _itunes.search(query, limit: 40);
       _tvFuture = _tv.search(query);
       _wikiFuture = _wiki.search(query, limit: 20);
+      _animeFuture = _jikan.search(query);
       _archiveFuture =
           _archive.search('($query) AND mediatype:(movies)', rows: 40, sort: 'downloads desc');
     });
@@ -98,9 +103,29 @@ class _SearchScreenState extends State<SearchScreen> {
       children: [
         _currentSection(),
         _tvSection(),
+        _animeSection(),
         _wikiSection(),
         _archiveSection(),
       ],
+    );
+  }
+
+  Widget _animeSection() {
+    return FutureBuilder<List<Anime>>(
+      future: _animeFuture,
+      builder: (context, snapshot) {
+        final items = snapshot.data ?? const [];
+        if (snapshot.connectionState == ConnectionState.waiting || items.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _header('Anime (Jikan / MyAnimeList)'),
+            _grid(items.length, (i) => AnimeCard(anime: items[i], width: double.infinity)),
+          ],
+        );
+      },
     );
   }
 

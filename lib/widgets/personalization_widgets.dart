@@ -2,8 +2,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../itunes.dart';
+import '../jikan.dart';
 import '../library.dart';
 import '../personalization.dart';
+import '../screens/anime_detail_screen.dart';
 import '../screens/current_detail_screen.dart';
 import '../screens/detail_screen.dart';
 import '../screens/library_detail_screen.dart';
@@ -59,6 +61,11 @@ void openMediaRef(BuildContext context, MediaRef ref) {
           author: p['author']?.toString(),
           filePageUrl: p['filePageUrl']?.toString() ?? '',
         ),
+      );
+      break;
+    case 'anime':
+      screen = AnimeDetailScreen(
+        anime: Anime(id: _int(p['id']) ?? 0, title: ref.title, imageUrl: ref.posterUrl),
       );
       break;
     case 'library':

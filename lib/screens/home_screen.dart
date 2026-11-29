@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../catalog.dart';
 import '../itunes.dart';
+import '../jikan.dart';
 import '../library.dart';
 import '../services/archive_service.dart';
 import '../personalization.dart';
 import '../theme.dart';
 import '../tvmaze.dart';
+import '../widgets/anime_widgets.dart';
 import '../widgets/content_row.dart';
 import '../widgets/current_widgets.dart';
 import '../widgets/library_row.dart';
@@ -33,6 +35,7 @@ class HomeScreen extends StatelessWidget {
     final library = LibraryService();
     final tv = TvmazeService();
     final wiki = WikimediaService();
+    final jikan = JikanService();
     return Scaffold(
       extendBodyBehindAppBar: false,
       appBar: AppBar(
@@ -133,6 +136,8 @@ class HomeScreen extends StatelessWidget {
           ),
           TvShowRow(title: 'Top Rated TV Shows', loader: tv.topRated),
           TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
+          AnimeRow(title: 'Top Anime', loader: jikan.top),
+          AnimeRow(title: 'Anime This Season', loader: jikan.seasonNow),
           const _Footer(),
         ],
       ),
@@ -403,7 +408,8 @@ class _Footer extends StatelessWidget {
         'Current movies via Apple iTunes (trailers + where to watch). Free, '
         'downloadable titles from the Internet Archive and Wikimedia Commons '
         '(public-domain / openly licensed, with attribution). TV data & images from '
-        'TVmaze.com (CC BY-SA). StreamVerse hosts no copyrighted media.',
+        'TVmaze.com (CC BY-SA). Anime info from Jikan / MyAnimeList. '
+        'StreamVerse hosts no copyrighted media.',
         style: TextStyle(color: kMuted, fontSize: 12, height: 1.4),
       ),
     );
