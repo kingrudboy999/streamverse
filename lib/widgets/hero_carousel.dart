@@ -3,10 +3,12 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../free_movies/free_movie.dart';
 import '../itunes.dart';
 import '../jikan.dart';
 import '../screens/anime_detail_screen.dart';
 import '../screens/current_detail_screen.dart';
+import '../screens/free_movie_detail_screen.dart';
 import '../theme.dart';
 
 /// A single entry in the hero carousel, normalised across providers so movies
@@ -127,47 +129,84 @@ class _HeroCarouselState extends State<HeroCarousel> {
     return out;
   }
 
+  // Each source is isolated: one failing feed must never empty the whole banner.
+  Future<List<CurrentMovie>> _safeFeed(int? genre) async {
+    try {
+      return await widget.itunes.feed(genre: genre, limit: 10);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<Anime>> _safeAnime() async {
+    try {
+      return await widget.jikan.top();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<void> _load() async {
+    List<BannerItem> items = const [];
     try {
       final results = await Future.wait([
-        widget.itunes.feed(genre: 4401, limit: 10), // Action & Adventure
-        widget.itunes.feed(genre: 4406, limit: 10), // Drama / romance
-        widget.itunes.feed(genre: 4408, limit: 10), // Horror / thriller
-        widget.itunes.feed(genre: 4413, limit: 10), // Sci-Fi & Fantasy
-        widget.itunes.feed(genre: 4404, limit: 10), // Comedy
-        widget.jikan.top(),
+        _safeFeed(4401), // Action & Adventure
+        _safeFeed(4406), // Drama / romance
+        _safeFeed(4408), // Horror / thriller
+        _safeFeed(4413), // Sci-Fi & Fantasy
+        _safeFeed(4404), // Comedy
       ]);
+      final anime = await _safeAnime();
 
-      List<BannerItem> pick(List list, BannerItem Function(dynamic) map, int n) =>
+      List<BannerItem> pick<T>(List<T> list, BannerItem Function(T) map, int n) =>
           list.take(n).map(map).where((b) => b.poster.isNotEmpty).toList();
 
       final lanes = <List<BannerItem>>[
-        pick(results[0], (m) => _fromMovie(m as CurrentMovie), 3),
-        pick(results[1], (m) => _fromMovie(m as CurrentMovie), 3),
-        pick(results[2], (m) => _fromMovie(m as CurrentMovie), 3),
-        pick(results[3], (m) => _fromMovie(m as CurrentMovie), 3),
-        pick(results[4], (m) => _fromMovie(m as CurrentMovie), 2),
-        pick(results[5], (a) => _fromAnime(a as Anime), 3),
+        for (final r in results) pick(r, _fromMovie, 3),
+        pick(anime, _fromAnime, 3),
       ];
-
-      final items = _interleave(lanes);
-      if (!mounted) return;
-      setState(() {
-        _items = items;
-        _loaded = true;
-      });
-      if (items.length > 1) {
-        _timer = Timer.periodic(const Duration(seconds: 8), (_) {
-          if (!mounted || !_controller.hasClients) return;
-          _controller.nextPage(
-            duration: const Duration(milliseconds: 700),
-            curve: Curves.easeInOut,
-          );
-        });
-      }
+      items = _interleave(lanes);
     } catch (_) {
-      if (mounted) setState(() => _loaded = true);
+      items = const [];
     }
+
+    // Guaranteed fallback so the hero is never blank, even fully offline from
+    // the metadata providers: use the verified free catalogue (posters render
+    // on web via our proxy; open-movie posters are CORS-safe).
+    if (items.isEmpty) {
+      items = [
+        ...FreeMoviesCatalog.featured,
+        ...FreeMoviesCatalog.featuredAnime,
+      ].where((m) => m.poster.isNotEmpty).map(_fromFree).toList();
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _items = items;
+      _loaded = true;
+    });
+    if (items.length > 1) {
+      _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+        if (!mounted || !_controller.hasClients) return;
+        _controller.nextPage(
+          duration: const Duration(milliseconds: 700),
+          curve: Curves.easeInOut,
+        );
+      });
+    }
+  }
+
+  BannerItem _fromFree(FreeMovie m) {
+    return BannerItem(
+      title: m.title,
+      poster: m.posterDisplay,
+      badge: _mapBadge(m.genre.split(',').first),
+      subtitle: [m.year, m.genre].where((e) => e.isNotEmpty).join('  •  '),
+      resolvePreview: () async => null, // poster Ken-Burns; no trailer clip
+      open: (context) => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => FreeMovieDetailScreen(movie: m)),
+      ),
+    );
   }
 
   @override
