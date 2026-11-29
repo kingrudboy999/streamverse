@@ -53,6 +53,7 @@ class CurrentMovieDetail {
   final String? rating;
   final String? trailerUrl;
   final String? appleUrl;
+  final DateTime? releaseDate;
 
   const CurrentMovieDetail({
     required this.id,
@@ -64,7 +65,27 @@ class CurrentMovieDetail {
     this.rating,
     this.trailerUrl,
     this.appleUrl,
+    this.releaseDate,
   });
+
+  /// Released if there's no date (treat unknown as available) or it's today/past.
+  bool get isReleased =>
+      releaseDate == null || !releaseDate!.isAfter(DateTime.now());
+
+  int get daysUntilRelease {
+    if (releaseDate == null) return 0;
+    return (releaseDate!.difference(DateTime.now()).inHours / 24.0).ceil();
+  }
+
+  String? get formattedReleaseDate {
+    final d = releaseDate;
+    if (d == null) return null;
+    const months = [
+      'January', 'February', 'March', 'April', 'May', 'June', 'July',
+      'August', 'September', 'October', 'November', 'December'
+    ];
+    return '${months[d.month - 1]} ${d.day}, ${d.year}';
+  }
 }
 
 class ItunesService {
@@ -166,6 +187,7 @@ class ItunesService {
       rating: m['contentAdvisoryRating']?.toString(),
       trailerUrl: m['previewUrl']?.toString(),
       appleUrl: m['trackViewUrl']?.toString(),
+      releaseDate: date != null ? DateTime.tryParse(date) : null,
     );
   }
 }

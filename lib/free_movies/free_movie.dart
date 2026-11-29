@@ -287,6 +287,18 @@ class FreeMoviesCatalog {
         rows: rows,
       );
 
+  /// Like [searchArchive] but constrained to curated public-domain collections,
+  /// so it never surfaces pirated uploads of new commercial films.
+  Future<List<FreeMovie>> searchPublicDomain(String title, {int rows = 4}) =>
+      _fetchQuery(
+        'title:("$title") AND mediatype:movies AND format:MPEG4 AND '
+        'collection:(feature_films OR silent_films OR classic_tv OR '
+        'animationandcartoons OR scifi_horror OR film_noir OR '
+        'classic_cartoons OR more_animation)',
+        'Movies',
+        rows: rows,
+      );
+
   Future<List<FreeMovie>> _fetchQuery(
     String query,
     String categoryLabel, {
