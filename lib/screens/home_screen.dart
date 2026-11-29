@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../catalog.dart';
 import '../cinemeta.dart';
 import '../itunes.dart';
 import '../jikan.dart';
@@ -24,7 +23,6 @@ import 'my_stuff_screen.dart';
 import 'player_screen.dart';
 import 'providers_screen.dart';
 import 'search_screen.dart';
-import 'tv_browse_screen.dart';
 
 /// Landing screen: a current-movies hero + rows (Apple feeds) on top, then the
 /// free, downloadable public-domain library below.
@@ -107,56 +105,52 @@ class HomeScreen extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const SizedBox(height: 4),
-          const _ContinueRow(),
-          const _WatchlistRow(),
-          // ---- AVAILABLE NOW: verified playable + downloadable sources ----
-          const _SectionHeader(
-            'Available Now — Play & Download',
-            'Verified free & licensed sources you can stream and download right now',
-            icon: Icons.play_circle_fill,
-            divider: false,
-          ),
-          LibraryRow(service: library),
-          ContentRow(
-            title: 'Recently Added',
-            query: 'collection:(feature_films) AND mediatype:(movies)',
-            sort: 'addeddate desc',
-            service: archive,
-          ),
-          for (final category in kCategories)
-            ContentRow(
-              title: category.title,
-              query: category.query,
-              sort: category.sort,
-              service: archive,
-            ),
-          WikiRow(
-            title: 'Freely-Licensed Films (Wikimedia Commons)',
-            query: 'feature film',
-            service: wiki,
-          ),
-          // ---- DISCOVER: metadata only (info + where to watch) ----
-          const _SectionHeader(
-            'Discover — Info & Where to Watch',
-            'Catalogue entries (not full video). Tap to find a legal source or where to watch.',
-            icon: Icons.travel_explore,
-          ),
           CurrentBanner(service: itunes),
           const SizedBox(height: 8),
-          CineRow(title: 'Popular Movies', loader: () => cine.top('movie')),
+          const _ContinueRow(),
+          const _WatchlistRow(),
+          // One blended catalogue — free-to-play and catalogue titles interleaved.
+          CineRow(title: 'Trending Movies', loader: () => cine.top('movie')),
+          ContentRow(title: 'Popular Right Now',
+              query: 'collection:(feature_films) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
+          CurrentRow(title: 'New This Week', genre: null, service: itunes),
+          WikiRow(title: 'Hidden Gems', query: 'feature film', service: wiki),
           CineRow(title: 'Popular Series', loader: () => cine.top('series')),
-          for (final c in kCurrentCategories)
-            CurrentRow(title: c.title, genre: c.genre, service: itunes),
-          _TvHeader(
-            onBrowse: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const TvBrowseScreen()),
-            ),
-          ),
-          TvShowRow(title: 'Top Rated TV Shows', loader: tv.topRated),
-          TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
-          AnimeRow(title: 'Top Anime', loader: jikan.top),
+          TvShowRow(title: 'Top Rated Shows', loader: tv.topRated),
+          ContentRow(title: 'Classic TV',
+              query: 'collection:(classic_tv) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
+          AnimeRow(title: 'Trending Anime', loader: jikan.top),
+          ContentRow(title: 'Cartoons & Animation',
+              query: 'collection:(animationandcartoons) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
+          CurrentRow(title: 'Action & Adventure', genre: 4401, service: itunes),
+          ContentRow(title: 'Sci-Fi & Horror',
+              query: 'collection:(SciFi_Horror) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
+          CurrentRow(title: 'Comedy', genre: 4404, service: itunes),
+          ContentRow(title: 'Comedy Classics',
+              query: '(comedy) AND collection:(feature_films)',
+              sort: 'downloads desc', service: archive),
+          LibraryRow(service: library),
+          CurrentRow(title: 'Drama', genre: 4406, service: itunes),
+          ContentRow(title: 'Film Noir',
+              query: 'collection:(Film_Noir) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
+          CurrentRow(title: 'Sci-Fi & Fantasy', genre: 4413, service: itunes),
+          ContentRow(title: 'Westerns',
+              query: '(western) AND collection:(feature_films)',
+              sort: 'downloads desc', service: archive),
           AnimeRow(title: 'Anime This Season', loader: jikan.seasonNow),
+          ContentRow(title: 'Recently Added',
+              query: 'collection:(feature_films) AND mediatype:(movies)',
+              sort: 'addeddate desc', service: archive),
+          TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
+          CurrentRow(title: 'Horror', genre: 4408, service: itunes),
+          ContentRow(title: 'Silent Era',
+              query: 'collection:(silent_films) AND mediatype:(movies)',
+              sort: 'downloads desc', service: archive),
           const _Footer(),
         ],
       ),
@@ -164,41 +158,6 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool divider;
-  const _SectionHeader(this.title, this.subtitle,
-      {this.icon = Icons.download_for_offline, this.divider = true});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (divider) Container(height: 1, color: kSurfaceAlt),
-          if (divider) const SizedBox(height: 16),
-          Row(
-            children: [
-              Icon(icon, color: kAccent, size: 22),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(title,
-                    style: const TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(subtitle, style: const TextStyle(color: kMuted, fontSize: 12.5)),
-        ],
-      ),
-    );
-  }
-}
 
 class _ContinueRow extends StatefulWidget {
   const _ContinueRow();
@@ -381,37 +340,6 @@ class _WatchlistRowState extends State<_WatchlistRow> {
           ],
         );
       },
-    );
-  }
-}
-
-class _TvHeader extends StatelessWidget {
-  final VoidCallback onBrowse;
-  const _TvHeader({required this.onBrowse});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 22, 16, 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(height: 1, color: kSurfaceAlt),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              const Icon(Icons.tv, color: kAccent, size: 22),
-              const SizedBox(width: 8),
-              const Text('TV Shows',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
-              const Spacer(),
-              TextButton(onPressed: onBrowse, child: const Text('Browse all')),
-            ],
-          ),
-          const Text('Show info, cast, seasons & episodes — data from TVmaze (CC BY-SA)',
-              style: TextStyle(color: kMuted, fontSize: 12.5)),
-        ],
-      ),
     );
   }
 }
