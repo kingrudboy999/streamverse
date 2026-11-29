@@ -166,7 +166,7 @@ class _SourcesSheet extends StatelessWidget {
                 style: FilledButton.styleFrom(
                     backgroundColor: kSurface, foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 10)),
-                onPressed: () => startDownload(context, s.downloadUrl, s.label),
+                onPressed: () => startDownload(context, s.downloadUrl, s.label, poster: image),
                 icon: const Icon(Icons.download_rounded, size: 18),
                 label: const Text('Download'),
               ),

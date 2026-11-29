@@ -1,13 +1,10 @@
-import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../downloads/download_manager.dart';
-import '../downloads/download_task.dart';
+import '../downloads/app_downloads.dart';
 import '../theme.dart';
 
-/// Download manager + offline library. On Android it shows the live queue
-/// (progress, pause/resume/cancel) and completed/offline items. On web it
-/// explains that managed downloads live in the Android app.
+/// In-app Downloads + offline library.
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({super.key});
 
@@ -16,35 +13,41 @@ class DownloadsScreen extends StatefulWidget {
 }
 
 class _DownloadsScreenState extends State<DownloadsScreen> {
-  final _dm = DownloadManager.instance;
-  List<DownloadTask> _tasks = const [];
-  Timer? _timer;
+  final _dm = AppDownloads.instance;
 
   @override
   void initState() {
     super.initState();
-    if (_dm.isSupported) {
-      _refresh();
-      _timer = Timer.periodic(const Duration(milliseconds: 1500), (_) => _refresh());
-    }
-  }
-
-  Future<void> _refresh() async {
-    final t = await _dm.tasks();
-    if (mounted) setState(() => _tasks = t);
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
+    _dm.load();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: kBackground, title: const Text('Downloads & Offline')),
-      body: !_dm.isSupported ? _webMessage() : _list(),
+      appBar: AppBar(backgroundColor: kBackground, title: const Text('Downloads')),
+      body: !_dm.supported
+          ? _webMessage()
+          : AnimatedBuilder(
+              animation: _dm,
+              builder: (context, _) {
+                final items = _dm.items;
+                if (items.isEmpty) {
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Text('No downloads yet. Tap Download on any playable title.',
+                          textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+                    ),
+                  );
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) => _tile(items[i]),
+                );
+              },
+            ),
     );
   }
 
@@ -56,88 +59,79 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             children: [
               Icon(Icons.download_for_offline, color: kMuted, size: 48),
               SizedBox(height: 14),
-              Text('Tap Download on any playable title — files save through your '
-                  'device\'s browser / downloader.',
+              Text('In-app downloads & offline playback are available in the StreamVerse Android app.',
                   textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 14)),
               SizedBox(height: 8),
-              Text('A built-in queue with pause/resume is planned for the Android '
-                  'app after on-device testing.',
+              Text('On the web, the Download buttons save files through your browser.',
                   textAlign: TextAlign.center, style: TextStyle(color: kMuted, fontSize: 12.5)),
             ],
           ),
         ),
       );
 
-  Widget _list() {
-    if (_tasks.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32),
-          child: Text('No downloads yet. Tap Download on any playable title.',
-              textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
-        ),
-      );
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: _tasks.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (_, i) => _tile(_tasks[i]),
-    );
-  }
-
-  Widget _tile(DownloadTask t) {
+  Widget _tile(DlItem it) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(10)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(children: [
-            Expanded(
-              child: Text(t.name,
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              width: 54,
+              height: 54,
+              child: it.poster != null && it.poster!.isNotEmpty
+                  ? CachedNetworkImage(imageUrl: it.poster!, fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => Container(color: kSurfaceAlt, child: const Icon(Icons.movie, color: kMuted)))
+                  : Container(color: kSurfaceAlt, child: const Icon(Icons.movie, color: kMuted)),
             ),
-            Text(t.isComplete ? 'Done' : '${t.progress}%',
-                style: TextStyle(color: t.isComplete ? kAccent : kMuted, fontSize: 12)),
-          ]),
-          const SizedBox(height: 8),
-          if (!t.isComplete)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: t.progress > 0 ? t.progress / 100 : null,
-                minHeight: 4,
-                backgroundColor: kSurfaceAlt,
-                valueColor: AlwaysStoppedAnimation(t.isFailed ? Colors.orange : kAccent),
-              ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(it.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                const SizedBox(height: 6),
+                if (it.isDownloading) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: it.progress > 0 ? it.progress : null,
+                      minHeight: 4,
+                      backgroundColor: kSurfaceAlt,
+                      valueColor: const AlwaysStoppedAnimation(kAccent),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    it.total > 0
+                        ? '${(it.progress * 100).toStringAsFixed(0)}% of ${it.sizeLabel}'
+                        : 'Downloading… ${it.sizeLabel}',
+                    style: const TextStyle(color: kMuted, fontSize: 11),
+                  ),
+                ] else
+                  Text(
+                    it.isDone ? 'Downloaded · ${it.sizeLabel}' : 'Failed — tap ⋯ to remove & retry',
+                    style: TextStyle(color: it.isFailed ? Colors.orange : kMuted, fontSize: 11.5),
+                  ),
+              ],
             ),
-          const SizedBox(height: 8),
-          Row(children: [
-            Text(t.status, style: const TextStyle(color: kMuted, fontSize: 11)),
-            const Spacer(),
-            if (t.isComplete)
-              _btn(Icons.play_arrow, 'Play', () => _dm.open(t.id)),
-            if (t.isRunning) _btn(Icons.pause, 'Pause', () => _act(_dm.pause(t.id))),
-            if (t.isPaused) _btn(Icons.play_arrow, 'Resume', () => _act(_dm.resume(t.id))),
-            if (t.isFailed) _btn(Icons.refresh, 'Retry', () => _act(_dm.resume(t.id))),
-            _btn(Icons.delete_outline, 'Remove', () => _act(_dm.remove(t.id))),
-          ]),
+          ),
+          if (it.isDone)
+            IconButton(
+              tooltip: 'Play offline',
+              icon: const Icon(Icons.play_circle_fill, color: kAccent),
+              onPressed: () => playOffline(context, it),
+            ),
+          IconButton(
+            tooltip: 'Delete',
+            icon: const Icon(Icons.delete_outline, color: kMuted),
+            onPressed: () => _dm.delete(it.id),
+          ),
         ],
       ),
     );
   }
-
-  Future<void> _act(Future<dynamic> f) async {
-    await f;
-    await _refresh();
-  }
-
-  Widget _btn(IconData icon, String label, VoidCallback onTap) => TextButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 16),
-        label: Text(label, style: const TextStyle(fontSize: 12)),
-        style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
-      );
 }

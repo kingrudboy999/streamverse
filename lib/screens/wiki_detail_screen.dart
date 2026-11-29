@@ -105,7 +105,7 @@ class WikiDetailScreen extends StatelessWidget {
                           backgroundColor: kSurfaceAlt,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14)),
-                      onPressed: () => startDownload(context, video.url, video.title),
+                      onPressed: () => startDownload(context, video.url, video.title, poster: video.thumbUrl),
                       icon: const Icon(Icons.download_rounded),
                       label: const Text('Download'),
                     ),

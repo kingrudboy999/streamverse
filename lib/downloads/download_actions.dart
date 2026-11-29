@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'download_manager.dart';
+import 'app_downloads.dart';
 
-/// Unified download entry point used by all Download buttons.
-/// - Android app: enqueues into the managed Download queue.
-/// - Web: opens the file URL so the browser downloads it.
-Future<void> startDownload(BuildContext context, String url, String fileName) async {
-  if (DownloadManager.instance.isSupported) {
-    final ok = await DownloadManager.instance.enqueue(url, fileName);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ok ? 'Added to Downloads' : 'Could not start download')),
-      );
-    }
+/// Unified download entry point used by every Download button.
+/// - Android/desktop: downloads *inside the app* (streamed to app storage),
+///   visible in the Downloads tab, playable offline.
+/// - Web: opens the file URL so the browser saves it.
+Future<void> startDownload(BuildContext context, String url, String fileName, {String? poster}) async {
+  final dm = AppDownloads.instance;
+  if (dm.supported) {
+    dm.start(url: url, title: fileName, poster: poster); // fire-and-forget; progress in Downloads
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Downloading in the app — see the Downloads tab')),
+    );
   } else {
     await launchUrl(Uri.parse(url),
         webOnlyWindowName: '_blank', mode: LaunchMode.externalApplication);

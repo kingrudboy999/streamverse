@@ -33,7 +33,7 @@ class _LibraryDetailScreenState extends State<LibraryDetailScreen> {
   }
 
   Future<void> _download(String url) async {
-    await startDownload(context, url, '${widget.movie.title}.mp4');
+    await startDownload(context, url, '${widget.movie.title}.mp4', poster: widget.movie.posterUrl);
   }
 
   void _play(String url, String title) {
