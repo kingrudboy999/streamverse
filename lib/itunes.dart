@@ -1,0 +1,146 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+/// Current / recent movies via Apple's free iTunes feeds (no API key, CORS-enabled).
+/// These titles are copyrighted, so StreamVerse shows posters, details and the
+/// official trailer, and links out to Apple TV to watch legally — it does not
+/// host or download them.
+
+String hiResArtwork(String url) {
+  if (url.isEmpty) return url;
+  return url.replaceAll(
+    RegExp(r'\d+x\d+bb\.(jpg|png)', caseSensitive: false),
+    '600x900bb.jpg',
+  );
+}
+
+class CurrentMovie {
+  final String id;
+  final String title;
+  final String posterUrl;
+  final String? genre;
+  final String? year;
+  final String? appleUrl;
+
+  const CurrentMovie({
+    required this.id,
+    required this.title,
+    required this.posterUrl,
+    this.genre,
+    this.year,
+    this.appleUrl,
+  });
+}
+
+class CurrentMovieDetail {
+  final String id;
+  final String title;
+  final String posterUrl;
+  final String? description;
+  final String? genre;
+  final String? year;
+  final String? rating;
+  final String? trailerUrl;
+  final String? appleUrl;
+
+  const CurrentMovieDetail({
+    required this.id,
+    required this.title,
+    required this.posterUrl,
+    this.description,
+    this.genre,
+    this.year,
+    this.rating,
+    this.trailerUrl,
+    this.appleUrl,
+  });
+}
+
+class ItunesService {
+  /// A ranked feed of current top movies, optionally filtered by iTunes genre id.
+  Future<List<CurrentMovie>> feed({int? genre, int limit = 100}) async {
+    final genrePart = genre != null ? 'genre=$genre/' : '';
+    final uri = Uri.parse(
+      'https://itunes.apple.com/us/rss/topmovies/limit=$limit/${genrePart}json',
+    );
+    final res = await http.get(uri);
+    if (res.statusCode != 200) {
+      throw Exception('feed failed (${res.statusCode})');
+    }
+    final data = json.decode(res.body) as Map<String, dynamic>;
+    final raw = data['feed']?['entry'];
+    final entries = raw is List ? raw : (raw == null ? const [] : [raw]);
+    return entries
+        .map<CurrentMovie>((e) => _parseEntry(e as Map<String, dynamic>))
+        .where((m) => m.id.isNotEmpty)
+        .toList();
+  }
+
+  CurrentMovie _parseEntry(Map<String, dynamic> e) {
+    final images = e['im:image'] as List?;
+    final art = (images != null && images.isNotEmpty)
+        ? images.last['label']?.toString() ?? ''
+        : '';
+    String? link;
+    final l = e['link'];
+    if (l is List && l.isNotEmpty) {
+      link = l.first['attributes']?['href']?.toString();
+    } else if (l is Map) {
+      link = l['attributes']?['href']?.toString();
+    }
+    final release = e['im:releaseDate']?['label']?.toString();
+    return CurrentMovie(
+      id: e['id']?['attributes']?['im:id']?.toString() ?? '',
+      title: e['im:name']?['label']?.toString() ?? 'Untitled',
+      posterUrl: hiResArtwork(art),
+      genre: e['category']?['attributes']?['label']?.toString(),
+      year: (release != null && release.length >= 4) ? release.substring(0, 4) : null,
+      appleUrl: link,
+    );
+  }
+
+  /// Full details (synopsis, trailer, rating) for one title.
+  Future<CurrentMovieDetail> lookup(String id) async {
+    final uri = Uri.parse('https://itunes.apple.com/lookup?id=$id&country=us');
+    final res = await http.get(uri);
+    if (res.statusCode != 200) {
+      throw Exception('lookup failed (${res.statusCode})');
+    }
+    final data = json.decode(res.body) as Map<String, dynamic>;
+    final results = data['results'] as List?;
+    if (results == null || results.isEmpty) {
+      throw Exception('not found');
+    }
+    final m = results.first as Map<String, dynamic>;
+    final art = (m['artworkUrl100'] ?? m['artworkUrl60'] ?? '').toString();
+    final date = m['releaseDate']?.toString();
+    return CurrentMovieDetail(
+      id: id,
+      title: (m['trackName'] ?? 'Untitled').toString(),
+      posterUrl: hiResArtwork(art),
+      description: (m['longDescription'] ?? m['shortDescription'])?.toString(),
+      genre: m['primaryGenreName']?.toString(),
+      year: (date != null && date.length >= 4) ? date.substring(0, 4) : null,
+      rating: m['contentAdvisoryRating']?.toString(),
+      trailerUrl: m['previewUrl']?.toString(),
+      appleUrl: m['trackViewUrl']?.toString(),
+    );
+  }
+}
+
+/// Current-movie browse rows (iTunes genre ids).
+class CurrentCategory {
+  final String title;
+  final int? genre;
+  const CurrentCategory(this.title, [this.genre]);
+}
+
+const List<CurrentCategory> kCurrentCategories = [
+  CurrentCategory('Top Movies This Week'),
+  CurrentCategory('Action & Adventure', 4401),
+  CurrentCategory('Comedy', 4404),
+  CurrentCategory('Sci-Fi & Fantasy', 4413),
+  CurrentCategory('Drama', 4406),
+  CurrentCategory('Horror', 4408),
+  CurrentCategory('Kids & Family', 4410),
+];
