@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data_saver.dart';
+import 'push/push_platform.dart';
 import 'screens/splash_screen.dart';
 import 'supabase_config.dart';
 import 'theme.dart';
@@ -15,6 +16,7 @@ Future<void> main() async {
   if (!kIsWeb) {
     try {
       await Firebase.initializeApp();
+      pushPlatformInit(); // register the FCM background handler (native)
     } catch (_) {}
   }
   try {

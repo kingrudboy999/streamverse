@@ -24,3 +24,7 @@ Future<String> pushGetToken() async {
     return 'ERR:$e';
   }
 }
+
+/// Web init is handled by web/push.js (loaded from index.html).
+void pushPlatformInit() {}
+

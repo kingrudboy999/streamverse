@@ -123,7 +123,18 @@ async function fcmSendData(at, token, data) {
   const r = await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: { token, data, webpush: { fcmOptions: { link: data.link || '/' } } } }),
+    body: JSON.stringify({
+      message: {
+        token,
+        data,
+        notification: { title: data.title, body: data.body },
+        android: { priority: 'high', notification: { sound: 'default' } },
+        webpush: {
+          notification: { title: data.title, body: data.body, icon: '/icons/Icon-192.png' },
+          fcmOptions: { link: data.link || '/' },
+        },
+      },
+    }),
   });
   let body = null; try { body = await r.json(); } catch (_) {}
   return { ok: r.ok, status: r.status, body };

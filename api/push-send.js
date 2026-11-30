@@ -96,7 +96,12 @@ module.exports = async (req, res) => {
             message: {
               token: t,
               data,
-              webpush: { fcmOptions: { link: data.link } },
+              notification: { title: data.title, body: data.body },
+              android: { priority: 'high', notification: { sound: 'default' } },
+              webpush: {
+                notification: { title: data.title, body: data.body, icon: '/icons/Icon-192.png' },
+                fcmOptions: { link: data.link },
+              },
             },
           }),
         });
