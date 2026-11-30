@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'app_nav.dart';
 import 'data_saver.dart';
+import 'notifications/notif_service.dart';
 import 'push/push_platform.dart';
 import 'screens/splash_screen.dart';
 import 'supabase_config.dart';
@@ -26,6 +28,11 @@ Future<void> main() async {
   }
   await DataSaver.instance.load();
   runApp(const StreamVerseApp());
+  // Automated movie notifications (native only; web is a no-op). Fire-and-forget
+  // so startup isn't delayed. Auto-requests OS permission + schedules background
+  // work; deep-links a cold-start tap into the movie screen.
+  NotificationService().bootstrap();
+  NotificationService().handleLaunch();
 }
 
 class StreamVerseApp extends StatelessWidget {
@@ -36,6 +43,7 @@ class StreamVerseApp extends StatelessWidget {
     return MaterialApp(
       title: 'StreamVerse',
       debugShowCheckedModeBanner: false,
+      navigatorKey: appNavigatorKey,
       theme: buildTheme(),
       home: const SplashScreen(),
     );
