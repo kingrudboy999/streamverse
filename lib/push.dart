@@ -55,7 +55,23 @@ class PushService {
     } catch (e) {
       return PushResult(false, 'Registered, but saving the token failed: $e');
     }
+    // Mirror the token into Firestore (server-side) so admin broadcasts can
+    // reach this device. Best-effort — push still works without it.
+    await _registerForBroadcast(t);
     return PushResult(true, 'Push notifications enabled on this device.', token: t);
+  }
+
+  Future<void> _registerForBroadcast(String token) async {
+    final uid = _uid;
+    if (uid == null) return;
+    try {
+      final base = kIsWeb
+          ? Uri.base.resolve('/api/register-token')
+          : Uri.parse('$kApiOrigin/api/register-token');
+      await http.post(base,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'uid': uid, 'token': token, 'platform': kIsWeb ? 'web' : 'native'}));
+    } catch (_) {}
   }
 
   /// This user's registered device tokens (readable via RLS).
