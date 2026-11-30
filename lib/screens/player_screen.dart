@@ -550,8 +550,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ValueListenableBuilder<VideoPlayerValue>(
             valueListenable: vp,
             builder: (context, v, _) {
-              final dur = v.duration.inMilliseconds.toDouble().clamp(1, double.infinity);
-              final pos = (_dragMs ?? v.position.inMilliseconds.toDouble()).clamp(0, dur).toDouble();
+              final double dur =
+                  v.duration.inMilliseconds > 0 ? v.duration.inMilliseconds.toDouble() : 1.0;
+              double pos = _dragMs ?? v.position.inMilliseconds.toDouble();
+              if (pos < 0) pos = 0;
+              if (pos > dur) pos = dur;
               return Row(children: [
                 Text(_fmt(Duration(milliseconds: pos.toInt())),
                     style: const TextStyle(color: Colors.white, fontSize: 12)),
