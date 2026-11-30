@@ -30,6 +30,9 @@ class PlayerScreen extends StatefulWidget {
   /// Optional subtitle file URL (.vtt or .srt) shown as captions.
   final String? subtitleUrl;
 
+  /// Start position (used when expanding from the inline preview player).
+  final Duration? startAt;
+
   const PlayerScreen({
     super.key,
     required this.url,
@@ -40,6 +43,7 @@ class PlayerScreen extends StatefulWidget {
     this.trackPoster,
     this.qualities = const [],
     this.subtitleUrl,
+    this.startAt,
   });
 
   @override
@@ -79,7 +83,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
     _loadSubtitles();
-    _init(resumeFromSaved: true);
+    _init(resumeFromSaved: true, startAt: widget.startAt ?? Duration.zero);
   }
 
   Future<void> _loadSubtitles() async {

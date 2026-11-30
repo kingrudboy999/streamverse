@@ -264,6 +264,32 @@ class NotificationService {
     } catch (_) {}
   }
 
+  /// System-tray notification when a download finishes.
+  Future<void> showDownloadComplete(String title) async {
+    try {
+      await _initPlugin();
+      await _plugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(const AndroidNotificationChannel(
+            'downloads', 'Downloads',
+            description: 'Download completion alerts',
+            importance: Importance.high,
+          ));
+      const details = AndroidNotificationDetails(
+        'downloads', 'Downloads',
+        channelDescription: 'Download completion alerts',
+        importance: Importance.high,
+        priority: Priority.high,
+      );
+      await _plugin.show(
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 % 100000,
+        '✅ Download complete',
+        '$title — ready to watch offline',
+        const NotificationDetails(android: details),
+      );
+    } catch (_) {}
+  }
+
   /// Test helper — fires a real random movie notification after 5 seconds.
   Future<void> triggerTestMovieNotification() async {
     await _initPlugin();

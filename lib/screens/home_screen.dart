@@ -33,7 +33,6 @@ import 'free_movies_screen.dart';
 import 'my_stuff_screen.dart';
 import 'notifications_screen.dart';
 import 'player_screen.dart';
-import 'providers_screen.dart';
 import 'search_screen.dart';
 
 /// Landing screen: a current-movies hero + rows (Apple feeds) on top, then the
@@ -578,7 +577,6 @@ class _HomeMenuDrawerState extends State<_HomeMenuDrawer> {
             _item(Icons.cloud_upload_outlined, 'My Library', const AdminScreen()),
             _item(Icons.person_outline, 'My Stuff', const MyStuffScreen()),
             _item(Icons.download_outlined, 'Downloads', const DownloadsScreen()),
-            _item(Icons.hub_outlined, 'Connected Providers', const ProvidersScreen()),
           ],
         ),
       ),

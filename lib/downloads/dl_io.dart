@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
+import '../notifications/notif_service.dart';
 import '../personalization.dart';
 import 'dl_models.dart';
 
@@ -104,6 +105,8 @@ class AppDownloads extends ChangeNotifier {
       item.filePath = file.path;
       NotificationsService().create('Download complete',
           body: title, kind: 'download');
+      // Native system-tray notification (phone), not just the in-app centre.
+      NotificationService().showDownloadComplete(title);
     } catch (_) {
       item.status = 'failed';
     }

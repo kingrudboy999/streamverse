@@ -7,4 +7,5 @@ class NotificationService {
   Future<void> bootstrap() async {}
   Future<void> handleLaunch() async {}
   Future<void> triggerTestMovieNotification() async {}
+  Future<void> showDownloadComplete(String title) async {}
 }

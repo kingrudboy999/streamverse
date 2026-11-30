@@ -9,7 +9,6 @@ import 'admin_screen.dart';
 import 'categories_screen.dart';
 import 'collections_screen.dart';
 import 'my_stuff_screen.dart';
-import 'providers_screen.dart';
 import 'settings_screen.dart';
 
 /// Profile / account tab.
@@ -107,8 +106,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _tile(Icons.admin_panel_settings_outlined, 'Admin Dashboard',
               'Content management, moderation & insights',
               () => _open(const AdminDashboardScreen())),
-          _tile(Icons.hub_outlined, 'Connected Providers', 'See every connected source',
-              () => _open(const ProvidersScreen())),
           _tile(Icons.settings_outlined, 'Settings', 'Account, legal & app info',
               () => _open(const SettingsScreen())),
           if (signedIn)
