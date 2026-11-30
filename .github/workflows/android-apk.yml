@@ -193,6 +193,12 @@ jobs:
               s=re.sub(r'(android\s*\{)', r'\1'+sign, s, count=1)
           s=re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
                    'signingConfig = signingConfigs.getByName("release")', s)
+          # Core library desugaring (required by flutter_local_notifications)
+          if 'isCoreLibraryDesugaringEnabled' not in s:
+              s=re.sub(r'(compileOptions\s*\{)',
+                       r'\1\n        isCoreLibraryDesugaringEnabled = true', s, count=1)
+          if 'coreLibraryDesugaring(' not in s:
+              s += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
           open(p,'w').write(s)
           print(s)
           PY
