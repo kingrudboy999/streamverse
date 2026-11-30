@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "75693372592",
+    "project_id": "streamverse-dccdb",
+    "storage_bucket": "streamverse-dccdb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:75693372592:android:5d2afe1af5ad847c06b775",
+        "android_client_info": {
+          "package_name": "app.streamverse"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "75693372592-opcqhnk616fc5jo5468jkmg2rd04cbv6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.streamverse",
+            "certificate_hash": "c790c13dbdcdb51ba2607cb17630ee391b4bb189"
+          }
+        },
+        {
+          "client_id": "75693372592-su7k0aud2iude4rgl3hv7ht8kj2npmca.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBTnmcGdh4m2p7-PYmKrxotIADVhgvWfLk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "75693372592-su7k0aud2iude4rgl3hv7ht8kj2npmca.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
