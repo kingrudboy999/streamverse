@@ -132,6 +132,12 @@ jobs:
                       project.android {
                           compileSdkVersion 36
                       }
+                      // Disable Android lint everywhere: the bundled lint crashes
+                      // (NoSuchMethodError List.removeLast) analyzing some plugins
+                      // on this JDK. Lint is not needed to produce the APK.
+                      project.tasks.configureEach { t ->
+                          if (t.name.toLowerCase().contains("lint")) { t.enabled = false }
+                      }
                   }
               }
               project.evaluationDependsOn(":app")
