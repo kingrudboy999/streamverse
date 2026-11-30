@@ -66,13 +66,16 @@ class FirebaseAuthService {
   /// Resolves once Firebase has restored any persisted session.
   Future<FbUser?> waitForUser() async => FbUser.parse(await fbaWaitForUser());
 
-  /// Launches the real Google account chooser. Throws [AuthError] with a
-  /// user-friendly message on failure.
-  Future<FbUser> signInWithGoogle() async {
+  /// Launches the real Google account chooser (popup; redirect fallback on
+  /// PWAs / blocked popups). Returns the signed-in user, or null when a
+  /// redirect is in progress (the page navigates to Google and returns).
+  /// Throws [AuthError] with a user-friendly message on failure.
+  Future<FbUser?> signInWithGoogle() async {
     if (!supported) {
       throw AuthError('Google sign-in is only available on the web build right now.');
     }
     final r = await fbaSignInGoogle();
+    if (r == 'REDIRECT') return null; // finishing after redirect back to the app
     if (r.startsWith('ERR:')) throw AuthError(_friendly(r.substring(4)));
     final user = FbUser.parse(r);
     if (user == null) throw AuthError('Sign-in failed. Please try again.');

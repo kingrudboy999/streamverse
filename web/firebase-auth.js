@@ -1,11 +1,15 @@
 /* StreamVerse — Firebase Authentication (Google) + Cloud Firestore profile shim.
- * Exposes a small string-only API the Flutter app calls via JS interop:
- *   window.fbaSupported()      -> bool
- *   window.fbaCurrentUser()    -> string  (JSON user, or '')
- *   window.fbaWaitForUser()    -> Promise<string>  (resolves after first auth-state event)
- *   window.fbaSignInGoogle()   -> Promise<string>  (JSON {uid,name,email,photo,idToken} or 'ERR:<code>')
- *   window.fbaSignOut()        -> Promise<string>  ('' or 'ERR:<msg>')
- * Loaded from index.html after firebase-app/auth/firestore compat SDKs.
+ * String-only API the Flutter app calls via JS interop:
+ *   window.fbaSupported()    -> bool
+ *   window.fbaCurrentUser()  -> string  (JSON user, or '')
+ *   window.fbaWaitForUser()  -> Promise<string>  (resolves after first auth-state event; also finishes a pending redirect sign-in)
+ *   window.fbaSignInGoogle() -> Promise<string>  (JSON {uid,name,email,photo,idToken} | 'REDIRECT' | 'ERR:<code>')
+ *   window.fbaSignOut()      -> Promise<string>  ('' | 'ERR:<msg>')
+ *
+ * Sign-in strategy (keeps the chooser inside the app, avoids needless full-page redirects):
+ *   1) try signInWithPopup (Google account chooser as a popup — the default)
+ *   2) if the popup is blocked / unsupported (common on installed PWAs & some mobile
+ *      browsers) fall back to signInWithRedirect, completed via getRedirectResult on return.
  */
 (function () {
   var firebaseConfig = {
@@ -19,8 +23,12 @@
   };
 
   var app = null, auth = null, db = null;
-  var ready = false, currentUserJson = '';
+  var ready = false, currentUserJson = '', redirectChecked = false;
   var waiters = [];
+
+  function userJson(u) {
+    return u ? JSON.stringify({ uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' }) : '';
+  }
 
   function init() {
     if (app) return;
@@ -29,22 +37,49 @@
     auth = firebase.auth();
     try { db = firebase.firestore(); } catch (e) { db = null; }
     try { auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch (e) { /* default */ }
+
     auth.onAuthStateChanged(function (u) {
-      currentUserJson = u ? JSON.stringify({
-        uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '',
-      }) : '';
+      currentUserJson = userJson(u);
       ready = true;
       var w = waiters.splice(0);
       for (var i = 0; i < w.length; i++) w[i](currentUserJson);
     });
+
+    // Finish a sign-in that used the redirect fallback.
+    auth.getRedirectResult().then(function (res) {
+      redirectChecked = true;
+      if (res && res.user) writeProfile(res.user);
+    }).catch(function () { redirectChecked = true; });
   }
 
-  window.fbaSupported = function () {
-    return !!(window.firebase && firebase.auth);
-  };
+  function newProvider() {
+    var p = new firebase.auth.GoogleAuthProvider();
+    p.setCustomParameters({ prompt: 'select_account' });
+    return p;
+  }
 
+  async function writeProfile(u) {
+    if (!db || !u) return;
+    try {
+      var ref = db.collection('users').doc(u.uid);
+      var snap = await ref.get();
+      var data = {
+        uid: u.uid, name: u.displayName || '', email: u.email || '',
+        photo: u.photoURL || '', provider: 'google',
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      };
+      if (!snap.exists) data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+      await ref.set(data, { merge: true }); // doc id = uid => no duplicate profiles
+    } catch (e) { /* non-fatal */ }
+  }
+
+  function isStandalonePWA() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+  }
+
+  window.fbaSupported = function () { return !!(window.firebase && firebase.auth); };
   window.fbaCurrentUser = function () { init(); return currentUserJson; };
-
   window.fbaWaitForUser = function () {
     init();
     return new Promise(function (resolve) {
@@ -53,40 +88,41 @@
     });
   };
 
-  async function writeProfile(u) {
-    if (!db) return;
-    try {
-      var ref = db.collection('users').doc(u.uid);
-      var snap = await ref.get();
-      var data = {
-        uid: u.uid,
-        name: u.displayName || '',
-        email: u.email || '',
-        photo: u.photoURL || '',
-        provider: 'google',
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      };
-      if (!snap.exists) data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-      await ref.set(data, { merge: true }); // doc id = uid => no duplicate profiles
-    } catch (e) { /* Firestore not enabled yet / rules — non-fatal for auth */ }
-  }
-
   window.fbaSignInGoogle = async function () {
     try {
       init();
       if (!auth) return 'ERR:no-firebase';
-      var provider = new firebase.auth.GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      var result = await auth.signInWithPopup(provider);
-      var u = result.user;
-      var cred = result.credential || (firebase.auth.GoogleAuthProvider.credentialFromResult
-        ? firebase.auth.GoogleAuthProvider.credentialFromResult(result) : null);
-      var idToken = (cred && cred.idToken) || '';
-      await writeProfile(u);
-      return JSON.stringify({
-        uid: u.uid, name: u.displayName || '', email: u.email || '',
-        photo: u.photoURL || '', idToken: idToken,
-      });
+
+      // Installed PWAs frequently block popups — go straight to redirect there.
+      if (isStandalonePWA()) {
+        await auth.signInWithRedirect(newProvider());
+        return 'REDIRECT';
+      }
+
+      try {
+        var result = await auth.signInWithPopup(newProvider());
+        var u = result.user;
+        var cred = result.credential ||
+          (firebase.auth.GoogleAuthProvider.credentialFromResult
+            ? firebase.auth.GoogleAuthProvider.credentialFromResult(result) : null);
+        await writeProfile(u);
+        return JSON.stringify({ uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '', idToken: (cred && cred.idToken) || '' });
+      } catch (e) {
+        var code = (e && e.code) || '';
+        var popupFailed = [
+          'auth/popup-blocked',
+          'auth/popup-closed-by-user',
+          'auth/cancelled-popup-request',
+          'auth/operation-not-supported-in-this-environment',
+          'auth/web-storage-unsupported',
+        ].indexOf(code) !== -1;
+        if (popupFailed && code !== 'auth/popup-closed-by-user') {
+          // Mobile / PWA / blocked-popup fallback — full-page redirect to Google.
+          await auth.signInWithRedirect(newProvider());
+          return 'REDIRECT';
+        }
+        return 'ERR:' + (code || (e && e.message) || e);
+      }
     } catch (e) {
       return 'ERR:' + (e && e.code ? e.code : (e && e.message ? e.message : e));
     }
