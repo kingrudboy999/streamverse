@@ -185,7 +185,7 @@ jobs:
               }
           '''
           if 'signingConfigs' not in s:
-              s=re.sub(r'(\n\s*buildTypes\s*\{)', sign+r'\1', s, count=1)
+              s=re.sub(r'(android\s*\{)', r'\1'+sign, s, count=1)
           s=re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
                    'signingConfig = signingConfigs.getByName("release")', s)
           open(p,'w').write(s)
