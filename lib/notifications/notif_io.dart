@@ -10,6 +10,7 @@ import 'package:workmanager/workmanager.dart';
 import '../app_nav.dart';
 import '../free_movies/free_movie.dart';
 import '../screens/free_movie_detail_screen.dart';
+import '../theme.dart';
 
 const String _channelId = 'movie_recommendations';
 const String _channelName = 'New & Trending Movies';
@@ -54,6 +55,13 @@ String _cleanSynopsis(String? s) {
 }
 
 String _movieId(FreeMovie m) => m.archiveId ?? m.directMp4 ?? '${m.title}|${m.year}';
+
+/// Escape for the HTML-formatted notification fields (+ newline -> <br>).
+String _esc(String s) => s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('\n', '<br>');
 
 String _encode(FreeMovie m) => jsonEncode({
       'title': m.title,
@@ -120,8 +128,14 @@ void callbackDispatcher() {
 
 Future<List<FreeMovie>> _loadMovies() async {
   final prefs = await SharedPreferences.getInstance();
+  // Vary the source each run so alerts span movies, anime, Chinese & Korean.
+  const cats = [
+    CatalogCategory.all, CatalogCategory.all,
+    CatalogCategory.anime, CatalogCategory.chinese, CatalogCategory.korean,
+  ];
+  final cat = cats[Random().nextInt(cats.length)];
   try {
-    final list = await FreeMoviesCatalog().fetch(page: Random().nextInt(5) + 1, rows: 40);
+    final list = await FreeMoviesCatalog().fetchCategory(cat, rows: 40);
     final withPoster = list.where((m) => m.poster.isNotEmpty).toList();
     if (withPoster.isNotEmpty) {
       await prefs.setString(_prefCache, jsonEncode(withPoster.map((m) => jsonDecode(_encode(m))).toList()));
@@ -169,28 +183,59 @@ Future<void> _showRandomMovieNotification() async {
     }
   } catch (_) {}
 
-  final trending = Random().nextBool();
-  final title = trending
-      ? '🔥 Trending Now: ${movie.title} (${movie.year})'
-      : '🎬 Just Added: ${movie.title}';
+  final rnd = Random();
+  final yr = movie.year.isNotEmpty ? ' (${movie.year})' : '';
+  final genre = movie.genre.split(',').first.trim();
+  final titles = <String>[
+    '🔥 Trending now — ${movie.title}$yr',
+    '🎬 Just added — ${movie.title}',
+    '🍿 Tonight\'s pick: ${movie.title}$yr',
+    '✨ New in HD — ${movie.title}',
+    '👀 Everyone\'s watching ${movie.title}',
+    '📺 Fresh drop — ${movie.title}$yr',
+  ];
+  final title = titles[rnd.nextInt(titles.length)];
+
   final syn = _cleanSynopsis(movie.description);
-  final body = (syn.isEmpty ? 'Watch in HD' : '$syn  •  Watch in HD');
+  final tag = genre.isNotEmpty ? '⭐ $genre${movie.year.isNotEmpty ? ' · ${movie.year}' : ''}' : '⭐ StreamVerse';
+  final ctas = ['Tap to watch in HD ▶', 'Stream free now ▶', 'Play it now — no ads ▶'];
+  final cta = ctas[rnd.nextInt(ctas.length)];
+  final body = syn.isEmpty ? '$tag  •  $cta' : '$tag\n$syn\n$cta';
+  final boldTitle = '<b>${_esc(title)}</b>';
 
   final androidDetails = AndroidNotificationDetails(
     _channelId, _channelName,
     channelDescription: _channelDesc,
     importance: Importance.max,
     priority: Priority.high,
+    color: kAccent,
+    ticker: 'New on StreamVerse',
+    subText: 'StreamVerse',
+    largeIcon: big, // big poster thumbnail (collapsed view)
     styleInformation: big != null
-        ? BigPictureStyleInformation(big,
-            largeIcon: big, contentTitle: title, summaryText: body, hideExpandedLargeIcon: false)
-        : BigTextStyleInformation(body, contentTitle: title),
+        ? BigPictureStyleInformation(
+            big,
+            largeIcon: big,
+            contentTitle: boldTitle,
+            summaryText: _esc(body),
+            htmlFormatContentTitle: true,
+            htmlFormatSummaryText: true,
+            hideExpandedLargeIcon: false,
+          )
+        : BigTextStyleInformation(
+            _esc(body),
+            contentTitle: boldTitle,
+            summaryText: 'StreamVerse',
+            htmlFormatBigText: true,
+            htmlFormatContentTitle: true,
+            htmlFormatSummaryText: true,
+          ),
   );
 
   await _plugin.show(
     DateTime.now().millisecondsSinceEpoch ~/ 1000 % 100000,
     title,
-    body,
+    syn.isEmpty ? '$tag  •  $cta' : '$tag  •  $cta',
     NotificationDetails(android: androidDetails),
     payload: _encode(movie),
   );
@@ -199,11 +244,14 @@ Future<void> _showRandomMovieNotification() async {
   await prefs.setString(_prefNotified, jsonEncode(notified));
 }
 
-/// Schedule the next one-off task: random 6–16h, skipping 23:00–08:00 quiet hours.
+/// Schedule the next one-off task at a RANDOM interval (30 min … ~12 h, MovieBox
+/// style), skipping 23:00–08:00 quiet hours.
 Future<void> _scheduleNext() async {
   final rnd = Random();
-  final hours = 6 + rnd.nextInt(11); // 6..16
-  var target = DateTime.now().add(Duration(hours: hours, minutes: rnd.nextInt(60)));
+  // Weighted spread: sometimes soon (30m–1h), usually a few hours apart.
+  const minuteChoices = [30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720];
+  final mins = minuteChoices[rnd.nextInt(minuteChoices.length)];
+  var target = DateTime.now().add(Duration(minutes: mins));
   final h = target.hour;
   if (h >= 23 || h < 8) {
     // Move into the morning (08:00–10:00) of the appropriate day.
