@@ -174,6 +174,10 @@ jobs:
               s=re.sub(r'(id\("dev\.flutter\.flutter-gradle-plugin"\))',
                        r'\1\n    id("com.google.gms.google-services")', s, count=1)
           s=re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', s)
+          # Force appId/namespace to match the Firebase Android app + SHA + MainActivity
+          # (flutter create otherwise makes it app.streamverse.streamverse).
+          s=re.sub(r'applicationId\s*=\s*"[^"]*"', 'applicationId = "app.streamverse"', s)
+          s=re.sub(r'namespace\s*=\s*"[^"]*"', 'namespace = "app.streamverse"', s)
           sign='''
               signingConfigs {
                   create("release") {
