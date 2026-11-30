@@ -87,12 +87,32 @@ class _HeroCarouselState extends State<HeroCarousel> {
         ),
       );
 
-  List<BannerItem> _seedItems() => [
-        ...FreeMoviesCatalog.featured,
-        ...FreeMoviesCatalog.featuredAnime,
-        ...FreeMoviesCatalog.featuredChinese,
-        ...FreeMoviesCatalog.featuredKorean,
-      ].where((m) => m.poster.isNotEmpty).map(_fromFree).toList();
+  List<BannerItem> _seedItems() {
+    // Round-robin interleave across categories so Anime / Chinese / Korean
+    // slides appear early and keep recurring in the endless loop — not buried
+    // behind all the general movies.
+    final lists = [
+      FreeMoviesCatalog.featured,
+      FreeMoviesCatalog.featuredAnime,
+      FreeMoviesCatalog.featuredChinese,
+      FreeMoviesCatalog.featuredKorean,
+    ].map((l) => l.where((m) => m.poster.isNotEmpty).toList()).toList();
+
+    final out = <FreeMovie>[];
+    var i = 0;
+    var added = true;
+    while (added) {
+      added = false;
+      for (final l in lists) {
+        if (i < l.length) {
+          out.add(l[i]);
+          added = true;
+        }
+      }
+      i++;
+    }
+    return out.map(_fromFree).toList();
+  }
 
   Future<void> _load() async {
     try {
