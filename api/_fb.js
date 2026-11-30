@@ -1,7 +1,7 @@
 // Shared Firebase Admin helpers (server-side only; underscore-prefixed so Vercel
 // does not treat it as a route). Uses the service account in FIREBASE_SERVICE_ACCOUNT
 // (raw JSON or base64) to mint Google OAuth tokens and call Firestore + FCM HTTP v1.
-const { createSign } = require('node:crypto');
+const { createSign, createVerify } = require('node:crypto');
 
 const PROJECT = 'streamverse-dccdb';
 const FS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
@@ -140,7 +140,55 @@ async function fcmSendData(at, token, data) {
   return { ok: r.ok, status: r.status, body };
 }
 
+// ---- Firebase ID-token verification (RS256 against Google's public certs) ----
+let _certs = null; // { map, at }
+
+async function googleSecureTokenCerts() {
+  const now = Date.now();
+  if (_certs && now - _certs.at < 3600 * 1000) return _certs.map;
+  const r = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+  );
+  if (!r.ok) throw new Error('certs-fetch-failed');
+  const map = await r.json();
+  _certs = { map, at: now };
+  return map;
+}
+
+function _b64urlToBuf(s) {
+  s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  return Buffer.from(s, 'base64');
+}
+
+/// Verify a Firebase ID token and return its decoded claims, or throw.
+/// Checks the RS256 signature, kid, aud (== PROJECT), iss, and expiry.
+async function verifyIdToken(idToken) {
+  if (!idToken || typeof idToken !== 'string' || idToken.split('.').length !== 3) {
+    throw new Error('malformed-token');
+  }
+  const [h, p, sig] = idToken.split('.');
+  const header = JSON.parse(_b64urlToBuf(h).toString('utf8'));
+  const payload = JSON.parse(_b64urlToBuf(p).toString('utf8'));
+  if (header.alg !== 'RS256' || !header.kid) throw new Error('bad-header');
+  const certs = await googleSecureTokenCerts();
+  const pem = certs[header.kid];
+  if (!pem) throw new Error('unknown-kid');
+  const v = createVerify('RSA-SHA256');
+  v.update(`${h}.${p}`);
+  v.end();
+  if (!v.verify(pem, _b64urlToBuf(sig))) throw new Error('bad-signature');
+  const now = Math.floor(Date.now() / 1000);
+  if (!payload.exp || payload.exp <= now) throw new Error('expired');
+  if (payload.iat && payload.iat > now + 300) throw new Error('future-iat');
+  if (payload.aud !== PROJECT) throw new Error('bad-audience');
+  if (payload.iss !== `https://securetoken.google.com/${PROJECT}`) throw new Error('bad-issuer');
+  if (!payload.sub) throw new Error('no-subject');
+  return payload; // { sub, email, email_verified, name, picture, ... }
+}
+
 module.exports = {
   PROJECT, serviceAccount, accessToken,
   fsSet, fsCreate, fsDelete, fsGet, fsList, fcmSendData,
+  verifyIdToken,
 };

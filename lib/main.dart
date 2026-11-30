@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_nav.dart';
+import 'auth/firebase_auth_service.dart';
 import 'data_saver.dart';
 import 'notifications/notif_service.dart';
 import 'push/push_platform.dart';
@@ -33,6 +34,9 @@ Future<void> main() async {
   // work; deep-links a cold-start tap into the movie screen.
   NotificationService().bootstrap();
   NotificationService().handleLaunch();
+  // If a Google/Firebase session was restored but the Supabase session wasn't,
+  // re-establish the Supabase link so watchlist/ratings work. Fire-and-forget.
+  FirebaseAuthService().ensureSupabaseLinked();
 }
 
 class StreamVerseApp extends StatelessWidget {

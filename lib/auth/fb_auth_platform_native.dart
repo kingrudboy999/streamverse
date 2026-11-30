@@ -30,9 +30,9 @@ String fbaCurrentUser() {
 
 Future<String> fbaWaitForUser() async {
   final cur = FirebaseAuth.instance.currentUser;
-  if (cur != null) return _userJson(cur);
+  if (cur != null) return _userJsonWithToken(cur);
   final u = await FirebaseAuth.instance.authStateChanges().first;
-  return u == null ? '' : _userJson(u);
+  return u == null ? '' : _userJsonWithToken(u);
 }
 
 Future<String> fbaSignInGoogle() async {
@@ -48,13 +48,9 @@ Future<String> fbaSignInGoogle() async {
     final u = uc.user;
     if (u == null) return 'ERR:no-user';
     await _writeProfile(u);
-    return jsonEncode({
-      'uid': u.uid,
-      'name': u.displayName ?? '',
-      'email': u.email ?? '',
-      'photo': u.photoURL ?? '',
-      'idToken': gAuth.idToken ?? '',
-    });
+    // Emit the *Firebase* ID token (verified by /api/supabase-link), not the
+    // Google OAuth credential token.
+    return _userJsonWithToken(u);
   } on FirebaseAuthException catch (e) {
     return 'ERR:auth/${e.code}';
   } catch (e) {
@@ -78,6 +74,21 @@ String _userJson(User u) => jsonEncode({
       'email': u.email ?? '',
       'photo': u.photoURL ?? '',
     });
+
+/// Same as [_userJson] but also includes the Firebase ID token.
+Future<String> _userJsonWithToken(User u) async {
+  String token = '';
+  try {
+    token = await u.getIdToken() ?? '';
+  } catch (_) {}
+  return jsonEncode({
+    'uid': u.uid,
+    'name': u.displayName ?? '',
+    'email': u.email ?? '',
+    'photo': u.photoURL ?? '',
+    'idToken': token,
+  });
+}
 
 /// Create/update the Firestore profile doc (id = uid) via REST, authorized by
 /// the user's own Firebase ID token.

@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config.dart';
 import 'fb_auth_platform.dart';
 
 /// The authenticated Google/Firebase user.
@@ -90,19 +93,55 @@ class FirebaseAuthService {
     } catch (_) {}
   }
 
-  /// Give the Google identity a Supabase session too, so existing features work.
-  /// Requires Supabase's Google provider to trust the Firebase OAuth client ID;
-  /// if it doesn't, this throws and we ignore it (Firebase auth still succeeds).
+  /// Ensure the Google identity also has a Supabase session, so the existing
+  /// Supabase-backed features (watchlist, ratings, reviews, push prefs) work.
+  ///
+  /// A Firebase ID token's audience is the Firebase project (not a Google OAuth
+  /// client ID), so Supabase's Google provider can't consume it directly. We
+  /// instead POST the token to our `/api/supabase-link` serverless function,
+  /// which verifies it server-side and returns credentials for a dedicated
+  /// Supabase shadow account; we then open a real Supabase session with them.
+  /// Entirely best-effort: on any failure Firebase auth still succeeds and the
+  /// Supabase features simply stay off.
   Future<void> _bridgeToSupabase(String idToken) async {
     if (idToken.isEmpty) return;
     try {
-      await Supabase.instance.client.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: idToken,
-      );
+      if (Supabase.instance.client.auth.currentSession != null) return;
+    } catch (_) {}
+    try {
+      final uri = kIsWeb
+          ? Uri.base.resolve('/api/supabase-link')
+          : Uri.parse('$kApiOrigin/api/supabase-link');
+      final res = await http
+          .post(uri,
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'idToken': idToken}))
+          .timeout(const Duration(seconds: 15));
+      if (res.statusCode != 200) return;
+      final m = jsonDecode(res.body) as Map<String, dynamic>;
+      if (m['linked'] != true) return;
+      final email = (m['email'] ?? '').toString();
+      final password = (m['password'] ?? '').toString();
+      if (email.isEmpty || password.isEmpty) return;
+      await Supabase.instance.client.auth
+          .signInWithPassword(email: email, password: password);
     } catch (_) {
-      // Supabase Google provider not configured — non-fatal.
+      // Non-fatal — Firebase auth already succeeded.
     }
+  }
+
+  /// Re-establish the Supabase session for an already-signed-in Google user
+  /// (e.g. on app relaunch when the Supabase session wasn't restored). Safe to
+  /// call anytime; it no-ops when a Supabase session already exists or there's
+  /// no fresh Firebase ID token available.
+  Future<void> ensureSupabaseLinked() async {
+    try {
+      if (Supabase.instance.client.auth.currentSession != null) return;
+    } catch (_) {}
+    if (!supported) return;
+    final user = await waitForUser();
+    if (user == null || user.idToken.isEmpty) return;
+    await _bridgeToSupabase(user.idToken);
   }
 
   String _friendly(String code) {

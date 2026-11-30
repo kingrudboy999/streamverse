@@ -30,6 +30,17 @@
     return u ? JSON.stringify({ uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' }) : '';
   }
 
+  // Same as userJson but also includes the *Firebase* ID token (aud = this
+  // Firebase project), which our /api/supabase-link endpoint verifies. The
+  // Google OAuth credential's idToken has a different audience and must not be
+  // used for that bridge.
+  async function userJsonWithToken(u) {
+    if (!u) return '';
+    var o = { uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' };
+    try { o.idToken = await u.getIdToken(); } catch (e) { o.idToken = ''; }
+    return JSON.stringify(o);
+  }
+
   function init() {
     if (app) return;
     if (!window.firebase || !firebase.auth) return;
@@ -39,10 +50,15 @@
     try { auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch (e) { /* default */ }
 
     auth.onAuthStateChanged(function (u) {
-      currentUserJson = userJson(u);
-      ready = true;
-      var w = waiters.splice(0);
-      for (var i = 0; i < w.length; i++) w[i](currentUserJson);
+      function finish(j) {
+        currentUserJson = j;
+        ready = true;
+        var w = waiters.splice(0);
+        for (var i = 0; i < w.length; i++) w[i](currentUserJson);
+      }
+      // Resolve waiters with the token-enriched JSON (falls back to the plain
+      // profile if the token fetch fails, so we never hang).
+      userJsonWithToken(u).then(finish, function () { finish(userJson(u)); });
     });
 
     // Finish a sign-in that used the redirect fallback.
@@ -102,11 +118,10 @@
       try {
         var result = await auth.signInWithPopup(newProvider());
         var u = result.user;
-        var cred = result.credential ||
-          (firebase.auth.GoogleAuthProvider.credentialFromResult
-            ? firebase.auth.GoogleAuthProvider.credentialFromResult(result) : null);
         await writeProfile(u);
-        return JSON.stringify({ uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '', idToken: (cred && cred.idToken) || '' });
+        // Return the Firebase ID token (verified by /api/supabase-link), not the
+        // Google OAuth credential token (different audience).
+        return await userJsonWithToken(u);
       } catch (e) {
         var code = (e && e.code) || '';
         var popupFailed = [
