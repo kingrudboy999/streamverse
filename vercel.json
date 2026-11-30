@@ -9,7 +9,7 @@
   ],
   "headers": [
     {
-      "source": "/(index.html|flutter_bootstrap.js|flutter_service_worker.js|flutter.js|version.json|manifest.json)",
+      "source": "/(index.html|flutter_bootstrap.js|flutter_service_worker.js|flutter.js|version.json|manifest.json|firebase-messaging-sw.js|push.js)",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
       ]

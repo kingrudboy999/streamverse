@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data_saver.dart';
 import '../personalization.dart';
+import '../push.dart';
 import '../theme.dart';
 import 'legal_screen.dart';
 
@@ -15,6 +16,28 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _svc = PersonalizationService();
+  final _push = PushService();
+  bool _pushBusy = false;
+  bool _pushOn = false;
+
+  Future<void> _enablePush() async {
+    setState(() => _pushBusy = true);
+    final r = await _push.enable();
+    if (!mounted) return;
+    setState(() {
+      _pushBusy = false;
+      _pushOn = r.ok;
+    });
+    _snack(r.message);
+  }
+
+  Future<void> _testPush() async {
+    setState(() => _pushBusy = true);
+    final msg = await _push.sendTest();
+    if (!mounted) return;
+    setState(() => _pushBusy = false);
+    _snack(msg);
+  }
 
   Future<void> _resetPassword() async {
     final email = _svc.email;
@@ -64,6 +87,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
+          const SizedBox(height: 18),
+          _sectionLabel('Notifications'),
+          _tile(
+            _pushOn ? Icons.notifications_active : Icons.notifications_none,
+            _pushOn ? 'Push notifications enabled' : 'Enable push notifications',
+            _pushBusy
+                ? 'Working…'
+                : (_pushOn
+                    ? 'This device will receive alerts'
+                    : 'Get alerts for downloads & new episodes'),
+            _pushBusy ? null : _enablePush,
+          ),
+          if (_pushOn)
+            _tile(Icons.send, 'Send a test notification',
+                'Delivers a real push to this device', _pushBusy ? null : _testPush),
           const SizedBox(height: 18),
           _sectionLabel('Account'),
           _tile(Icons.lock_reset, 'Reset password',

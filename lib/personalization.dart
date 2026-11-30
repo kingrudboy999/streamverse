@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'push.dart';
+
 /// A portable reference to any catalogue item (movie, TV show, Wikimedia video,
 /// library title, current movie) so it can be saved to Watchlist / Favourites
 /// and re-opened later.
@@ -134,6 +136,8 @@ class NotificationsService {
         'body': body,
         'kind': kind,
       });
+      // Also deliver as a real OS push to this user's registered devices.
+      await PushService().notifySelf(title, body: body);
     } catch (_) {}
   }
 

@@ -1,0 +1,120 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'config.dart';
+import 'push/push_platform.dart';
+
+/// Real push notifications for StreamVerse.
+///
+/// Web: registers a Firebase Cloud Messaging token (web/push.js +
+/// firebase-messaging-sw.js), stores it per-user in Supabase
+/// (`push_subscriptions`, RLS), and delivers OS-level notifications sent by the
+/// `/api/push-send` serverless function (FCM HTTP v1, service account held
+/// server-side). Native platforms are a no-op until their own FCM config
+/// (google-services.json / APNs) is added.
+class PushService {
+  SupabaseClient get _sb => Supabase.instance.client;
+  String? get _uid => _sb.auth.currentUser?.id;
+
+  /// Whether this build/browser can register for web push (secure context,
+  /// service workers, a VAPID key configured).
+  bool get supported => pushSupported();
+
+  /// Request permission, obtain a token and store it. Returns a user-facing
+  /// result describing success or exactly why it couldn't enable.
+  Future<PushResult> enable() async {
+    if (_uid == null) return const PushResult(false, 'Sign in first to enable notifications.');
+    if (!supported) {
+      return const PushResult(false,
+          'Push notifications aren\'t available here (needs a supported browser over HTTPS, and a configured VAPID key).');
+    }
+    final t = await pushGetToken();
+    if (t.isEmpty) {
+      return const PushResult(false, 'Push notifications aren\'t available on this device/browser.');
+    }
+    if (t.startsWith('ERR:')) {
+      final reason = t.substring(4);
+      if (reason == 'no_vapid') {
+        return const PushResult(false, 'Push isn\'t fully configured yet (missing Web Push VAPID key).');
+      }
+      if (reason == 'denied') {
+        return const PushResult(false, 'Notification permission was blocked. Allow it in your browser settings.');
+      }
+      return PushResult(false, 'Couldn\'t enable notifications: $reason');
+    }
+    try {
+      await _sb.from('push_subscriptions').upsert({
+        'user_id': _uid,
+        'token': t,
+        'platform': kIsWeb ? 'web' : 'native',
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'user_id,token');
+    } catch (e) {
+      return PushResult(false, 'Registered, but saving the token failed: $e');
+    }
+    return PushResult(true, 'Push notifications enabled on this device.', token: t);
+  }
+
+  /// This user's registered device tokens (readable via RLS).
+  Future<List<String>> myTokens() async {
+    final uid = _uid;
+    if (uid == null) return const [];
+    try {
+      final rows = await _sb.from('push_subscriptions').select('token').eq('user_id', uid);
+      return (rows as List)
+          .map((r) => (r['token'] ?? '').toString())
+          .where((s) => s.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Best-effort OS push to the signed-in user's own devices. Used so that
+  /// in-app notification events (e.g. "Download complete") also arrive as real
+  /// push notifications. Silent on failure.
+  Future<void> notifySelf(String title, {String? body, String? link}) async {
+    try {
+      final tokens = await myTokens();
+      if (tokens.isEmpty) return;
+      await _send(tokens, title, body: body, link: link);
+    } catch (_) {}
+  }
+
+  /// Sends a real test push to this user's devices and reports the outcome.
+  Future<String> sendTest() async {
+    final tokens = await myTokens();
+    if (tokens.isEmpty) return 'Enable notifications on this device first.';
+    final ok = await _send(tokens, 'StreamVerse',
+        body: 'Your push notifications are working 🎉', link: '/');
+    return ok
+        ? 'Test notification sent — check your device.'
+        : 'Couldn\'t send (the server sending key isn\'t configured yet).';
+  }
+
+  Future<bool> _send(List<String> tokens, String title, {String? body, String? link}) async {
+    try {
+      final base = kIsWeb
+          ? Uri.base.resolve('/api/push-send')
+          : Uri.parse('$kApiOrigin/api/push-send');
+      final res = await http.post(
+        base,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'tokens': tokens, 'title': title, 'body': body, 'link': link}),
+      );
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+class PushResult {
+  final bool ok;
+  final String message;
+  final String? token;
+  const PushResult(this.ok, this.message, {this.token});
+}
