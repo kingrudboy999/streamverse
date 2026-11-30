@@ -184,7 +184,7 @@ jobs:
                   }
               }
           '''
-          if 'signingConfigs' not in s:
+          if 'create("release")' not in s:
               s=re.sub(r'(android\s*\{)', r'\1'+sign, s, count=1)
           s=re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
                    'signingConfig = signingConfigs.getByName("release")', s)
