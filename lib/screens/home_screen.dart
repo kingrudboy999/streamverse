@@ -51,6 +51,7 @@ class HomeScreen extends StatelessWidget {
     final tv = TvmazeService();
     return Scaffold(
       extendBodyBehindAppBar: false,
+      endDrawer: const _HomeMenuDrawer(),
       appBar: AppBar(
         title: Row(
           children: const [
@@ -76,54 +77,11 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Search full movies',
-            icon: const Icon(Icons.search, size: 26),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SearchScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'All Movies',
-            icon: const Icon(Icons.grid_view_outlined, size: 22),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const EndlessMoviesScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'For You',
-            icon: const Icon(Icons.auto_awesome_outlined, size: 23),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ForYouScreen()),
-            ),
-          ),
-          const _NotificationBell(),
-          IconButton(
-            tooltip: 'My Library (upload)',
-            icon: const Icon(Icons.cloud_upload_outlined, size: 24),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AdminScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'My Stuff / Account',
-            icon: const Icon(Icons.person_outline, size: 24),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const MyStuffScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Downloads',
-            icon: const Icon(Icons.download_outlined, size: 24),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const DownloadsScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Connected providers',
-            icon: const Icon(Icons.hub_outlined, size: 22),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ProvidersScreen()),
+          Builder(
+            builder: (ctx) => IconButton(
+              tooltip: 'Menu',
+              icon: const Icon(Icons.menu, size: 26),
+              onPressed: () => Scaffold.of(ctx).openEndDrawer(),
             ),
           ),
           const SizedBox(width: 4),
@@ -561,63 +519,85 @@ class _CustomCatalogRowState extends State<_CustomCatalogRow> {
   }
 }
 
-/// Notification bell with an unread-count badge.
-class _NotificationBell extends StatefulWidget {
-  const _NotificationBell();
+/// Side menu holding every top-bar action, each with its name.
+class _HomeMenuDrawer extends StatefulWidget {
+  const _HomeMenuDrawer();
 
   @override
-  State<_NotificationBell> createState() => _NotificationBellState();
+  State<_HomeMenuDrawer> createState() => _HomeMenuDrawerState();
 }
 
-class _NotificationBellState extends State<_NotificationBell> {
-  final _svc = NotificationsService();
+class _HomeMenuDrawerState extends State<_HomeMenuDrawer> {
+  final _notifs = NotificationsService();
   int _unread = 0;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadUnread();
   }
 
-  Future<void> _load() async {
-    if (!_svc.isSignedIn) return;
+  Future<void> _loadUnread() async {
+    if (!_notifs.isSignedIn) return;
     try {
-      final n = await _svc.unreadCount();
+      final n = await _notifs.unreadCount();
       if (mounted) setState(() => _unread = n);
     } catch (_) {}
   }
 
+  void _go(Widget screen) {
+    Navigator.of(context).pop(); // close the drawer
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        IconButton(
-          tooltip: 'Notifications',
-          icon: const Icon(Icons.notifications_none, size: 24),
-          onPressed: () async {
-            await Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-            );
-            setState(() => _unread = 0);
-          },
-        ),
-        if (_unread > 0)
-          Positioned(
-            top: 10,
-            right: 8,
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(color: kAccent, shape: BoxShape.circle),
-              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-              child: Text(
-                _unread > 9 ? '9+' : '$_unread',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Colors.white),
-              ),
+    return Drawer(
+      backgroundColor: kSurface,
+      child: SafeArea(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 20, 20, 12),
+              child: Row(children: [
+                Icon(Icons.play_circle_fill, color: kAccent, size: 26),
+                SizedBox(width: 8),
+                Text('StreamVerse',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Colors.white)),
+              ]),
             ),
-          ),
-      ],
+            const Divider(color: kSurfaceAlt, height: 1),
+            _item(Icons.search, 'Search', const SearchScreen()),
+            _item(Icons.grid_view_outlined, 'All Movies', const EndlessMoviesScreen()),
+            _item(Icons.auto_awesome_outlined, 'For You', const ForYouScreen()),
+            _item(Icons.notifications_none, 'Notifications', const NotificationsScreen(),
+                badge: _unread),
+            _item(Icons.cloud_upload_outlined, 'My Library', const AdminScreen()),
+            _item(Icons.person_outline, 'My Stuff', const MyStuffScreen()),
+            _item(Icons.download_outlined, 'Downloads', const DownloadsScreen()),
+            _item(Icons.hub_outlined, 'Connected Providers', const ProvidersScreen()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _item(IconData icon, String label, Widget screen, {int badge = 0}) {
+    return ListTile(
+      leading: Icon(icon, color: kAccent),
+      title: Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+      trailing: badge > 0
+          ? Container(
+              padding: const EdgeInsets.all(5),
+              decoration: const BoxDecoration(color: kAccent, shape: BoxShape.circle),
+              constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+              child: Text(badge > 9 ? '9+' : '$badge',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white)),
+            )
+          : const Icon(Icons.chevron_right, color: kMuted),
+      onTap: () => _go(screen),
     );
   }
 }
