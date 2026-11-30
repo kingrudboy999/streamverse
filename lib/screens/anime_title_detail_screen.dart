@@ -10,6 +10,7 @@ import '../personalization.dart';
 import '../share.dart';
 import '../theme.dart';
 import '../widgets/episode_sources.dart';
+import '../widgets/inline_player.dart';
 import '../widgets/personalization_widgets.dart';
 import 'player_screen.dart';
 
@@ -32,6 +33,13 @@ class _AnimeTitleDetailScreenState extends State<AnimeTitleDetailScreen> {
   bool _resolving = false;
   int _episode = 1;
 
+  // Inline-player state for the currently-selected episode. Resolved lazily
+  // (AnimeDoc quota is only spent when the user actually taps play) and cached
+  // so the full-screen "Watch" button reuses the same stream.
+  String? _streamUrl;
+  List<VideoQuality> _qualities = const [];
+  String? _subtitleUrl;
+
   AnimeTitle get a => _detail?.title ?? widget.anime;
   bool get _isSeries => !widget.anime.isMovie && (widget.anime.format ?? '') != '';
 
@@ -48,8 +56,9 @@ class _AnimeTitleDetailScreenState extends State<AnimeTitleDetailScreen> {
     }
   }
 
-  Future<void> _watch() async {
-    setState(() => _resolving = true);
+  /// Resolve a playable source for the current episode (AnimeDoc authorized
+  /// stream). Returns null if nothing playable was found.
+  Future<AnimePlayback?> _doResolve() async {
     AnimePlayback? pb;
     try {
       if (widget.anime.provider == AnimeProvider.animedoc &&
@@ -69,30 +78,17 @@ class _AnimeTitleDetailScreenState extends State<AnimeTitleDetailScreen> {
         );
       }
     } catch (_) {}
-    if (!mounted) return;
-    setState(() => _resolving = false);
+    return pb;
+  }
 
-    if (pb != null && !pb.isEmpty) {
-      final qualities = pb.sources
-          .map((s) => VideoQuality(label: s.label, url: s.url))
-          .toList();
-      final sub = pb.subtitles.isNotEmpty ? pb.subtitles.first.url : null;
-      Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => PlayerScreen(
-          url: pb!.best!.url,
-          title: _isSeries ? '${a.title} — E$_episode' : a.title,
-          qualities: qualities,
-          subtitleUrl: sub,
-          track: true,
-          trackKind: 'anime',
-          trackPoster: a.posterUrl,
-        ),
-      ));
-      return;
-    }
+  void _cache(AnimePlayback pb) {
+    _streamUrl = pb.best!.url;
+    _qualities =
+        pb.sources.map((s) => VideoQuality(label: s.label, url: s.url)).toList();
+    _subtitleUrl = pb.subtitles.isNotEmpty ? pb.subtitles.first.url : null;
+  }
 
-    // No authorized stream found (or quota exhausted) → free public-domain
-    // sources (Internet Archive / Wikimedia / your Library).
+  void _freeFallback() {
     if (!AnimeDocService.available) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text(
@@ -102,40 +98,100 @@ class _AnimeTitleDetailScreenState extends State<AnimeTitleDetailScreen> {
     showTitleSources(context, a.title, year: a.year, image: a.posterUrl);
   }
 
+  /// Lazy resolve for the inline player: spends AnimeDoc quota only on the
+  /// user's play tap, then the inline player auto-starts once [_streamUrl] is set.
+  Future<void> _resolveInline() async {
+    if (_streamUrl != null) return;
+    setState(() => _resolving = true);
+    final pb = await _doResolve();
+    if (!mounted) return;
+    if (pb != null && !pb.isEmpty) {
+      setState(() {
+        _cache(pb);
+        _resolving = false;
+      });
+      return;
+    }
+    setState(() => _resolving = false);
+    _freeFallback();
+  }
+
+  /// Full-screen "Watch". Reuses the inline stream when it's already resolved.
+  Future<void> _watch() async {
+    if (_streamUrl != null) {
+      _openFull(_streamUrl!, _qualities, _subtitleUrl);
+      return;
+    }
+    setState(() => _resolving = true);
+    final pb = await _doResolve();
+    if (!mounted) return;
+    setState(() => _resolving = false);
+    if (pb != null && !pb.isEmpty) {
+      setState(() => _cache(pb));
+      _openFull(_streamUrl!, _qualities, _subtitleUrl);
+      return;
+    }
+    _freeFallback();
+  }
+
+  void _openFull(String url, List<VideoQuality> qualities, String? sub) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PlayerScreen(
+        url: url,
+        title: _isSeries ? '${a.title} — E$_episode' : a.title,
+        qualities: qualities,
+        subtitleUrl: sub,
+        track: true,
+        trackKind: 'anime',
+        trackPoster: a.posterUrl,
+      ),
+    ));
+  }
+
+  /// Switch episode — clears the cached stream so the inline player resets to a
+  /// fresh poster/play state for the new episode.
+  void _setEpisode(int e) {
+    setState(() {
+      _episode = e;
+      _streamUrl = null;
+      _qualities = const [];
+      _subtitleUrl = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final poster = a.posterUrl;
     final banner = (a.bannerUrl ?? '').isNotEmpty ? a.bannerUrl : poster;
     return Scaffold(
+      backgroundColor: kBackground,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 300,
             pinned: true,
-            backgroundColor: kBackground,
+            backgroundColor: Colors.black,
+            elevation: 0,
+            title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
               IconButton(
                 icon: const Icon(Icons.ios_share),
                 onPressed: () => shareLink(context, title: a.title),
               ),
             ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: Stack(fit: StackFit.expand, children: [
-                if ((banner ?? '').isNotEmpty)
-                  CachedNetworkImage(imageUrl: banner!, fit: BoxFit.cover)
-                else
-                  const ColoredBox(color: kSurface),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, kBackground],
-                      stops: [0.35, 1.0],
-                    ),
-                  ),
-                ),
-              ]),
+          ),
+          // MovieBox-style inline preview player (plays in place; expand for
+          // full screen). Resolves the AnimeDoc stream lazily on the play tap.
+          SliverToBoxAdapter(
+            child: InlinePlayer(
+              key: ValueKey('anime-ep-$_episode'),
+              streamUrl: _streamUrl,
+              title: _isSeries ? '${a.title} — E$_episode' : a.title,
+              poster: ((banner ?? '').isNotEmpty ? banner! : (poster ?? '')),
+              qualities: _qualities,
+              subtitleUrl: _subtitleUrl,
+              trackKind: 'anime',
+              resolving: _resolving,
+              onRequestResolve: _resolveInline,
             ),
           ),
           SliverToBoxAdapter(
@@ -281,13 +337,13 @@ class _AnimeTitleDetailScreenState extends State<AnimeTitleDetailScreen> {
       const Text('Episode', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
       const SizedBox(width: 12),
       IconButton(
-        onPressed: _episode > 1 ? () => setState(() => _episode--) : null,
+        onPressed: _episode > 1 ? () => _setEpisode(_episode - 1) : null,
         icon: const Icon(Icons.remove_circle_outline, color: kAccent),
       ),
       Text('$_episode',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
       IconButton(
-        onPressed: _episode < max ? () => setState(() => _episode++) : null,
+        onPressed: _episode < max ? () => _setEpisode(_episode + 1) : null,
         icon: const Icon(Icons.add_circle_outline, color: kAccent),
       ),
       Text('of $max', style: const TextStyle(color: kMuted)),

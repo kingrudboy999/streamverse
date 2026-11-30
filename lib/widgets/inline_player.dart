@@ -22,6 +22,12 @@ class InlinePlayer extends StatefulWidget {
   final String? trackKind;
   final bool resolving;
 
+  /// Optional lazy resolver. When [streamUrl] is null and this is provided,
+  /// tapping play asks the parent to resolve a source (e.g. AnimeDoc, which is
+  /// quota-limited, so we only spend quota on real intent). Once the parent
+  /// sets [streamUrl] the player starts automatically.
+  final Future<void> Function()? onRequestResolve;
+
   const InlinePlayer({
     super.key,
     required this.streamUrl,
@@ -32,6 +38,7 @@ class InlinePlayer extends StatefulWidget {
     this.subtitleUrl,
     this.trackKind,
     this.resolving = false,
+    this.onRequestResolve,
   });
 
   @override
@@ -45,7 +52,30 @@ class _InlinePlayerState extends State<InlinePlayer> {
   bool _controls = true;
   bool _muted = false;
   bool _error = false;
+  bool _awaiting = false; // waiting for parent lazy-resolve to deliver a URL
   Timer? _hide;
+
+  @override
+  void didUpdateWidget(covariant InlinePlayer old) {
+    super.didUpdateWidget(old);
+    if (_awaiting && !_started) {
+      if (widget.streamUrl != null) {
+        // Parent resolved a source — start playback automatically.
+        _awaiting = false;
+        _play();
+      } else if (old.resolving && !widget.resolving) {
+        // Resolve finished without a URL — reset to the poster/play state.
+        setState(() => _awaiting = false);
+      }
+    }
+  }
+
+  Future<void> _requestResolve() async {
+    final cb = widget.onRequestResolve;
+    if (cb == null || _awaiting) return;
+    setState(() => _awaiting = true);
+    await cb();
+  }
 
   Future<void> _play() async {
     final url = widget.streamUrl;
@@ -147,22 +177,33 @@ class _InlinePlayerState extends State<InlinePlayer> {
       const DecoratedBox(
         decoration: BoxDecoration(color: Colors.black26),
       ),
-      Center(
-        child: widget.resolving
-            ? const CircularProgressIndicator(color: Colors.white)
-            : GestureDetector(
-                onTap: widget.streamUrl == null ? null : _play,
-                child: Container(
-                  width: 62,
-                  height: 62,
-                  decoration: BoxDecoration(
-                    color: widget.streamUrl == null ? Colors.white24 : kAccent,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.play_arrow, color: Colors.white, size: 38),
-                ),
+      Builder(builder: (_) {
+        // A tap can either start a resolved stream, or (when lazy) ask the
+        // parent to resolve one first.
+        final canPlayNow = widget.streamUrl != null;
+        final canResolve = widget.streamUrl == null && widget.onRequestResolve != null;
+        final busy = widget.resolving || _awaiting;
+        if (busy) return const Center(child: CircularProgressIndicator(color: Colors.white));
+        final enabled = canPlayNow || canResolve;
+        return Center(
+          child: GestureDetector(
+            onTap: !enabled
+                ? null
+                : canPlayNow
+                    ? _play
+                    : _requestResolve,
+            child: Container(
+              width: 62,
+              height: 62,
+              decoration: BoxDecoration(
+                color: enabled ? kAccent : Colors.white24,
+                shape: BoxShape.circle,
               ),
-      ),
+              child: const Icon(Icons.play_arrow, color: Colors.white, size: 38),
+            ),
+          ),
+        );
+      }),
     ]);
   }
 

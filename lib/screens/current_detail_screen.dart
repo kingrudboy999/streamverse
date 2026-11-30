@@ -9,6 +9,7 @@ import '../models/video_quality.dart';
 import '../personalization.dart';
 import '../share.dart';
 import '../theme.dart';
+import '../widgets/inline_player.dart';
 import '../widgets/ken_burns.dart';
 import '../widgets/personalization_widgets.dart';
 import '../widgets/ratings_reviews.dart';
@@ -37,6 +38,13 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
   bool _resolvedOnce = false;
   FreeMovie? _fullMovie; // from custom catalogue or public-domain archive
   String? _customUrl; // user-connected source
+
+  // Inline-player stream (resolved lazily on the play tap, then cached so the
+  // "Watch Full Movie" button reuses it).
+  String? _streamUrl;
+  String? _streamDownload;
+  List<VideoQuality> _streamQualities = const [];
+  String? _streamSub;
 
   CurrentMovie get m => widget.movie;
   String get _title => _d?.title ?? m.title;
@@ -134,7 +142,46 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
     }
   }
 
+  /// Lazy resolve for the inline preview player: fetch a stream URL only when
+  /// the user taps play, then cache it. The inline player auto-starts once
+  /// [_streamUrl] is set.
+  Future<void> _resolveInline() async {
+    if (_streamUrl != null) return;
+    if (_customUrl != null) {
+      setState(() {
+        _streamUrl = _customUrl;
+        _streamDownload = _customUrl!.contains('.mp4') ? _customUrl : null;
+      });
+      return;
+    }
+    final full = _fullMovie;
+    if (full == null) return;
+    setState(() => _resolving = true);
+    try {
+      final src = await _catalog.resolve(full);
+      if (!mounted) return;
+      setState(() {
+        _streamUrl = src.streamUrl;
+        _streamDownload = src.downloadUrl;
+        _streamQualities = src.qualities;
+        _streamSub = src.subtitleUrl;
+        _resolving = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _resolving = false);
+      _snack('Could not open this movie.');
+    }
+  }
+
   Future<void> _watchFull() async {
+    // Reuse an already-resolved inline stream.
+    if (_streamUrl != null) {
+      _play(_streamUrl!,
+          downloadLink: _streamDownload,
+          qualities: _streamQualities,
+          subtitleUrl: _streamSub);
+      return;
+    }
     if (_customUrl != null) {
       _play(_customUrl!, downloadLink: _customUrl!.contains('.mp4') ? _customUrl : null);
       return;
@@ -145,6 +192,12 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
     try {
       final src = await _catalog.resolve(full);
       if (!mounted) return;
+      setState(() {
+        _streamUrl = src.streamUrl;
+        _streamDownload = src.downloadUrl;
+        _streamQualities = src.qualities;
+        _streamSub = src.subtitleUrl;
+      });
       _play(src.streamUrl,
           downloadLink: src.downloadUrl,
           qualities: src.qualities,
@@ -236,39 +289,71 @@ class _CurrentDetailScreenState extends State<CurrentDetailScreen> {
   Widget build(BuildContext context) {
     final d = _d;
     final released = _isReleased;
+    // When the movie is out and a playable source exists, lead with the
+    // MovieBox-style inline preview player instead of the poster hero.
+    final showInline = released && _hasFull;
     return Scaffold(
+      backgroundColor: kBackground,
       body: CustomScrollView(
         slivers: [
-          SliverAppBar(
-            expandedHeight: 360,
-            pinned: true,
-            backgroundColor: kBackground,
-            actions: [
-              IconButton(
-                tooltip: 'Share',
-                icon: const Icon(Icons.share_outlined),
-                onPressed: () => shareLink(context, title: _title),
-              ),
-            ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: Stack(
-                fit: StackFit.expand,
-                children: [
-                  KenBurnsImage(url: _poster),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, kBackground],
-                        stops: [0.4, 1.0],
-                      ),
-                    ),
-                  ),
-                ],
+          if (showInline) ...[
+            SliverAppBar(
+              pinned: true,
+              backgroundColor: Colors.black,
+              elevation: 0,
+              title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              actions: [
+                IconButton(
+                  tooltip: 'Share',
+                  icon: const Icon(Icons.share_outlined),
+                  onPressed: () => shareLink(context, title: _title),
+                ),
+              ],
+            ),
+            SliverToBoxAdapter(
+              child: InlinePlayer(
+                streamUrl: _streamUrl,
+                title: _title,
+                poster: _poster,
+                downloadLink: _streamDownload,
+                qualities: _streamQualities,
+                subtitleUrl: _streamSub,
+                trackKind: 'current',
+                resolving: _resolving && _streamUrl == null,
+                onRequestResolve: _resolveInline,
               ),
             ),
-          ),
+          ] else
+            SliverAppBar(
+              expandedHeight: 360,
+              pinned: true,
+              backgroundColor: kBackground,
+              actions: [
+                IconButton(
+                  tooltip: 'Share',
+                  icon: const Icon(Icons.share_outlined),
+                  onPressed: () => shareLink(context, title: _title),
+                ),
+              ],
+              flexibleSpace: FlexibleSpaceBar(
+                background: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    KenBurnsImage(url: _poster),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, kBackground],
+                          stops: [0.4, 1.0],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
