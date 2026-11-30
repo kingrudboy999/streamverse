@@ -1,5 +1,7 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../auth/firebase_auth_service.dart';
 import '../personalization.dart';
 import '../theme.dart';
 import 'admin_dashboard_screen.dart';
@@ -20,10 +22,27 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _svc = PersonalizationService();
+  final _fb = FirebaseAuthService();
+
+  @override
+  void initState() {
+    super.initState();
+    // Restore a persisted Google session on cold start, then refresh.
+    _fb.waitForUser().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final signedIn = _svc.isSignedIn;
+    final g = _fb.currentUser;
+    final signedIn = _svc.isSignedIn || g != null;
+    final displayName = g?.name.isNotEmpty == true
+        ? g!.name
+        : (g?.email ?? _svc.email ?? 'Signed in');
+    final subtitle = g != null
+        ? (g.email.isNotEmpty ? g.email : 'Google account')
+        : (signedIn ? 'StreamVerse account' : 'Not signed in');
     return Scaffold(
       appBar: AppBar(backgroundColor: kBackground, title: const Text('Profile')),
       body: ListView(
@@ -34,19 +53,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
               CircleAvatar(
                 radius: 30,
                 backgroundColor: kAccent,
-                child: Icon(signedIn ? Icons.person : Icons.person_outline,
-                    color: Colors.white, size: 32),
+                backgroundImage: (g?.photo.isNotEmpty ?? false)
+                    ? CachedNetworkImageProvider(g!.photo)
+                    : null,
+                child: (g?.photo.isNotEmpty ?? false)
+                    ? null
+                    : Icon(signedIn ? Icons.person : Icons.person_outline,
+                        color: Colors.white, size: 32),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(signedIn ? (_svc.email ?? 'Signed in') : 'Guest',
+                    Text(signedIn ? displayName : 'Guest',
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 2),
-                    Text(signedIn ? 'StreamVerse account' : 'Not signed in',
-                        style: const TextStyle(color: kMuted, fontSize: 13)),
+                    Text(subtitle, style: const TextStyle(color: kMuted, fontSize: 13)),
+                    if (g != null) ...[
+                      const SizedBox(height: 2),
+                      Text('UID: ${g.uid}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: kMuted, fontSize: 10.5)),
+                    ],
                   ],
                 ),
               ),
@@ -84,6 +114,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (signedIn)
             _tile(Icons.logout, 'Sign out', null, () async {
               await _svc.signOut();
+              await _fb.signOut();
               if (mounted) setState(() {});
             }),
           const SizedBox(height: 20),

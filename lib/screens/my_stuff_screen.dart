@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 
+import '../auth/firebase_auth_service.dart';
 import '../personalization.dart';
 import '../theme.dart';
 import '../widgets/personalization_widgets.dart';
@@ -17,16 +18,45 @@ class MyStuffScreen extends StatefulWidget {
 
 class _MyStuffScreenState extends State<MyStuffScreen> {
   final _svc = PersonalizationService();
+  final _fb = FirebaseAuthService();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
   String? _message;
+
+  bool get _signedIn => _svc.isSignedIn || _fb.isSignedIn;
+
+  @override
+  void initState() {
+    super.initState();
+    // Restore any persisted Firebase (Google) session, then refresh.
+    _fb.waitForUser().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  Future<void> _googleSignIn() async {
+    setState(() { _busy = true; _message = null; });
+    try {
+      await _fb.signInWithGoogle();
+    } catch (e) {
+      _message = e.toString();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _signOutAll() async {
+    await _svc.signOut();
+    await _fb.signOut();
+    if (mounted) setState(() {});
   }
 
   Future<void> _auth(bool signUp) async {
@@ -47,7 +77,7 @@ class _MyStuffScreenState extends State<MyStuffScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_svc.isSignedIn) return _authScaffold();
+    if (!_signedIn) return _authScaffold();
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -58,7 +88,7 @@ class _MyStuffScreenState extends State<MyStuffScreen> {
             IconButton(
               tooltip: 'Sign out',
               icon: const Icon(Icons.logout),
-              onPressed: () async { await _svc.signOut(); setState(() {}); },
+              onPressed: _signOutAll,
             ),
           ],
           bottom: const TabBar(
@@ -199,6 +229,27 @@ class _MyStuffScreenState extends State<MyStuffScreen> {
             const Text('Sign in (or create an account) to use Watchlist, Favourites and Continue Watching.',
                 style: TextStyle(color: kMuted, fontSize: 13)),
             const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: _busy ? null : _googleSignIn,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF1F1F1F),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              icon: const _GoogleGlyph(),
+              label: const Text('Continue with Google',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(height: 16),
+            Row(children: const [
+              Expanded(child: Divider(color: kSurfaceAlt)),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10),
+                child: Text('or', style: TextStyle(color: kMuted)),
+              ),
+              Expanded(child: Divider(color: kSurfaceAlt)),
+            ]),
+            const SizedBox(height: 16),
             _field(_email, 'Email', keyboard: TextInputType.emailAddress),
             const SizedBox(height: 12),
             _field(_password, 'Password (min 6 chars)', obscure: true),
@@ -235,6 +286,35 @@ class _MyStuffScreenState extends State<MyStuffScreen> {
         filled: true,
         fillColor: kSurface,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+      ),
+    );
+  }
+}
+
+/// Minimal multi-colour Google "G" mark (no network asset needed).
+class _GoogleGlyph extends StatelessWidget {
+  const _GoogleGlyph();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 20,
+      height: 20,
+      child: Center(
+        child: Text(
+          'G',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: const Color(0xFF4285F4),
+            height: 1.0,
+            shadows: const [
+              Shadow(color: Color(0xFFEA4335), offset: Offset(0.6, 0.6)),
+              Shadow(color: Color(0xFF34A853), offset: Offset(-0.6, 0.6)),
+              Shadow(color: Color(0xFFFBBC05), offset: Offset(0.6, -0.6)),
+            ],
+          ),
+        ),
       ),
     );
   }
