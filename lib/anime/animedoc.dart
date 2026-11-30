@@ -116,9 +116,13 @@ class AnimeDocService {
       final m = raw as Map<String, dynamic>;
       final url = (m['url'] ?? '').toString();
       if (url.isEmpty || m['vipLocked'] == true) continue;
+      final codec = (m['codecName'] ?? '').toString().toLowerCase();
+      // Browsers can't decode HEVC/H.265 — on web, keep only H.264 variants.
+      final isHevc = codec.contains('hevc') || codec.contains('265');
+      if (kIsWeb && isHevc) continue;
       sources.add(AnimeVideoSource(
         provider: AnimeProvider.animedoc,
-        url: url,
+        url: _playUrl(url),
         height: (m['resolution'] as num?)?.toInt(),
         format: (m['format'] ?? 'MP4').toString(),
         codec: m['codecName'] as String?,
@@ -135,13 +139,21 @@ class AnimeDocService {
       final url = (m['url'] ?? '').toString();
       if (url.isEmpty) continue;
       subs.add(AnimeSubtitle(
-        url: url,
+        url: _playUrl(url),
         language: (m['lanName'] ?? m['lan'] ?? 'Subtitle').toString(),
         code: (m['lan'] ?? '').toString(),
       ));
     }
     if (sources.isEmpty) return null;
     return AnimePlayback(sources: sources, subtitles: subs);
+  }
+
+  /// On web, route AnimeDoc CDN media through our same-origin /api/vid proxy so
+  /// the browser can play it (the signed CDN URLs are blocked by CORS). On
+  /// native the player fetches the URL directly (no CORS).
+  String _playUrl(String url) {
+    if (!kIsWeb) return url;
+    return Uri.base.resolve('/api/vid').replace(queryParameters: {'u': url}).toString();
   }
 
   AnimeTitle? _bestMatch(List<AnimeTitle> results, String title, int? year) {
