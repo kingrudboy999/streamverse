@@ -1,4 +1,10 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'config.dart';
 
 /// A reported review surfaced in the moderation queue.
 class ReportedReview {
@@ -32,6 +38,43 @@ class AdminService {
   SupabaseClient get _sb => Supabase.instance.client;
   String? get _uid => _sb.auth.currentUser?.id;
   bool get isSignedIn => _uid != null;
+
+  /// Send a real push broadcast to every registered device (admin only).
+  /// Returns a human-readable delivery summary distinguishing targeted vs sent.
+  Future<String> broadcast({
+    required String title,
+    String? body,
+    String? link,
+    String? image,
+    String category = 'announcement',
+  }) async {
+    final token = _sb.auth.currentSession?.accessToken;
+    if (token == null) return 'Sign in as an admin first.';
+    final base = kIsWeb
+        ? Uri.base.resolve('/api/push-broadcast')
+        : Uri.parse('$kApiOrigin/api/push-broadcast');
+    try {
+      final res = await http.post(
+        base,
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+        body: jsonEncode({
+          'title': title,
+          if (body != null) 'body': body,
+          if (link != null) 'link': link,
+          if (image != null) 'image': image,
+          'category': category,
+        }),
+      );
+      if (res.statusCode == 403) return 'Not authorized — admin only.';
+      if (res.statusCode == 503) return 'Server not configured (missing service account).';
+      if (res.statusCode != 200) return 'Broadcast failed (HTTP ${res.statusCode}).';
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      return 'Sent ${j['sent']} of ${j['targeted']} targeted '
+          '(${j['accepted']} devices · failed ${j['failed']} · skipped ${j['skipped']} · cleaned ${j['cleaned']}).';
+    } catch (e) {
+      return 'Error: $e';
+    }
+  }
 
   Future<bool> isAdmin() async {
     final uid = _uid;

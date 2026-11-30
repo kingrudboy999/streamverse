@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'auth/firebase_auth_service.dart';
 import 'config.dart';
 import 'push/push_platform.dart';
 
@@ -17,7 +18,17 @@ import 'push/push_platform.dart';
 /// (google-services.json / APNs) is added.
 class PushService {
   SupabaseClient get _sb => Supabase.instance.client;
-  String? get _uid => _sb.auth.currentUser?.id;
+  final FirebaseAuthService _fbAuth = FirebaseAuthService();
+
+  /// Supabase session uid (null when signed in only via Google/Firebase).
+  String? get _supaUid => _sb.auth.currentUser?.id;
+
+  /// Owner id for this device's token — works whether the user signed in with
+  /// email (Supabase) OR Google (Firebase). This is why "enable notifications"
+  /// no longer says "sign in" for Google users.
+  String? get _ownerUid => _supaUid ?? _fbAuth.currentUser?.uid;
+
+  String? _lastToken;
 
   /// Whether this build/browser can register for web push (secure context,
   /// service workers, a VAPID key configured).
@@ -26,7 +37,7 @@ class PushService {
   /// Request permission, obtain a token and store it. Returns a user-facing
   /// result describing success or exactly why it couldn't enable.
   Future<PushResult> enable() async {
-    if (_uid == null) return const PushResult(false, 'Sign in first to enable notifications.');
+    if (_ownerUid == null) return const PushResult(false, 'Sign in first to enable notifications.');
     if (!supported) {
       return const PushResult(false,
           'Push notifications aren\'t available here (needs a supported browser over HTTPS, and a configured VAPID key).');
@@ -45,22 +56,43 @@ class PushService {
       }
       return PushResult(false, 'Couldn\'t enable notifications: $reason');
     }
-    try {
-      await _sb.from('push_subscriptions').upsert({
-        'user_id': _uid,
-        'token': t,
-        'platform': kIsWeb ? 'web' : 'native',
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      }, onConflict: 'user_id,token');
-    } catch (e) {
-      return PushResult(false, 'Registered, but saving the token failed: $e');
+    _lastToken = t;
+    // Store in Supabase only when there is a Supabase session (RLS). Google /
+    // Firebase users skip this and rely on the Firestore mirror below.
+    if (_supaUid != null) {
+      try {
+        await _sb.from('push_subscriptions').upsert({
+          'user_id': _supaUid,
+          'token': t,
+          'platform': kIsWeb ? 'web' : 'native',
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        }, onConflict: 'user_id,token');
+      } catch (_) {
+        // non-fatal; the Firestore mirror below still lets broadcasts reach us
+      }
     }
+    // Mirror the token into Firestore (server-side) so admin broadcasts can
+    // reach this device — works for both Supabase and Firebase identities.
+    await _registerForBroadcast(t);
     return PushResult(true, 'Push notifications enabled on this device.', token: t);
+  }
+
+  Future<void> _registerForBroadcast(String token) async {
+    final uid = _ownerUid;
+    if (uid == null) return;
+    try {
+      final base = kIsWeb
+          ? Uri.base.resolve('/api/register-token')
+          : Uri.parse('$kApiOrigin/api/register-token');
+      await http.post(base,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'uid': uid, 'token': token, 'platform': kIsWeb ? 'web' : 'native'}));
+    } catch (_) {}
   }
 
   /// This user's registered device tokens (readable via RLS).
   Future<List<String>> myTokens() async {
-    final uid = _uid;
+    final uid = _supaUid;
     if (uid == null) return const [];
     try {
       final rows = await _sb.from('push_subscriptions').select('token').eq('user_id', uid);
@@ -86,7 +118,10 @@ class PushService {
 
   /// Sends a real test push to this user's devices and reports the outcome.
   Future<String> sendTest() async {
-    final tokens = await myTokens();
+    var tokens = await myTokens();
+    // Google/Firebase users have no Supabase token row — fall back to the token
+    // we just registered on this device.
+    if (tokens.isEmpty && _lastToken != null) tokens = [_lastToken!];
     if (tokens.isEmpty) return 'Enable notifications on this device first.';
     final ok = await _send(tokens, 'StreamVerse',
         body: 'Your push notifications are working 🎉', link: '/');

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../admin.dart';
 import '../library.dart';
+import '../push.dart';
 import '../theme.dart';
 import 'admin_screen.dart';
 
@@ -94,24 +95,148 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: kBackground,
           title: const Text('Admin Dashboard', style: TextStyle(fontWeight: FontWeight.w800)),
           bottom: const TabBar(
+            isScrollable: true,
             indicatorColor: kAccent,
             labelColor: Colors.white,
             unselectedLabelColor: kMuted,
-            tabs: [Tab(text: 'Content'), Tab(text: 'Moderation'), Tab(text: 'Insights')],
+            tabs: [Tab(text: 'Content'), Tab(text: 'Moderation'), Tab(text: 'Insights'), Tab(text: 'Notify')],
           ),
         ),
         body: const TabBarView(
-          children: [_ContentTab(), _ModerationTab(), _InsightsTab()],
+          children: [_ContentTab(), _ModerationTab(), _InsightsTab(), _NotifyTab()],
         ),
       ),
     );
   }
+}
+
+/// Compose + send a real push broadcast to every registered device.
+class _NotifyTab extends StatefulWidget {
+  const _NotifyTab();
+  @override
+  State<_NotifyTab> createState() => _NotifyTabState();
+}
+
+class _NotifyTabState extends State<_NotifyTab> {
+  final _admin = AdminService();
+  final _push = PushService();
+  final _title = TextEditingController();
+  final _body = TextEditingController();
+  final _link = TextEditingController(text: '/');
+  final _image = TextEditingController();
+  String _category = 'announcement';
+  bool _busy = false;
+  String? _result;
+
+  static const _categories = [
+    'announcement', 'maintenance', 'promo', 'movies', 'anime', 'new_episode', 'new_season', 'news'
+  ];
+
+  @override
+  void dispose() {
+    _title.dispose(); _body.dispose(); _link.dispose(); _image.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_title.text.trim().isEmpty) { setState(() => _result = 'Enter a title.'); return; }
+    setState(() { _busy = true; _result = null; });
+    final msg = await _admin.broadcast(
+      title: _title.text.trim(),
+      body: _body.text.trim().isEmpty ? null : _body.text.trim(),
+      link: _link.text.trim().isEmpty ? null : _link.text.trim(),
+      image: _image.text.trim().isEmpty ? null : _image.text.trim(),
+      category: _category,
+    );
+    if (mounted) setState(() { _busy = false; _result = msg; });
+  }
+
+  Future<void> _test() async {
+    setState(() { _busy = true; _result = null; });
+    final msg = await _push.sendTest();
+    if (mounted) setState(() { _busy = false; _result = msg; });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Broadcast a notification',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white)),
+        const SizedBox(height: 4),
+        const Text('Sends a real FCM push to every registered device, respecting each '
+            'user\'s category / promo preferences and quiet hours. Invalid tokens are cleaned up.',
+            style: TextStyle(color: kMuted, fontSize: 12.5)),
+        const SizedBox(height: 16),
+        _field(_title, 'Title'),
+        const SizedBox(height: 10),
+        _field(_body, 'Message', maxLines: 3),
+        const SizedBox(height: 10),
+        _field(_link, 'Deep link (e.g. /?a=<id> or /)'),
+        const SizedBox(height: 10),
+        _field(_image, 'Image URL (optional)'),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: _category,
+          dropdownColor: kSurface,
+          decoration: _dec('Category'),
+          items: _categories
+              .map((c) => DropdownMenuItem(value: c, child: Text(c, style: const TextStyle(color: Colors.white))))
+              .toList(),
+          onChanged: (v) => setState(() => _category = v ?? 'announcement'),
+        ),
+        const SizedBox(height: 16),
+        Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: kAccent, padding: const EdgeInsets.symmetric(vertical: 14)),
+              onPressed: _busy ? null : _send,
+              icon: _busy
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.campaign),
+              label: const Text('Send to all devices', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _test,
+            icon: const Icon(Icons.send, size: 18),
+            label: const Text('Test to me'),
+          ),
+        ]),
+        if (_result != null) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(10)),
+            child: Text(_result!, style: const TextStyle(color: Colors.white)),
+          ),
+        ],
+      ],
+    );
+  }
+
+  InputDecoration _dec(String label) => InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: kMuted),
+        filled: true,
+        fillColor: kSurface,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+      );
+
+  Widget _field(TextEditingController c, String label, {int maxLines = 1}) => TextField(
+        controller: c,
+        maxLines: maxLines,
+        style: const TextStyle(color: Colors.white),
+        decoration: _dec(label),
+      );
 }
 
 class _ContentTab extends StatefulWidget {

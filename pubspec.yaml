@@ -29,6 +29,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/google_g.png
 
 # Android/iOS launcher icon generated from the StreamVerse icon.
 flutter_launcher_icons:

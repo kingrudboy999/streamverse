@@ -291,31 +291,17 @@ class _MyStuffScreenState extends State<MyStuffScreen> {
   }
 }
 
-/// Minimal multi-colour Google "G" mark (no network asset needed).
+/// Official Google "G" mark (brand asset) for the Sign-in-with-Google button.
 class _GoogleGlyph extends StatelessWidget {
   const _GoogleGlyph();
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Image.asset(
+      'assets/images/google_g.png',
       width: 20,
       height: 20,
-      child: Center(
-        child: Text(
-          'G',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: const Color(0xFF4285F4),
-            height: 1.0,
-            shadows: const [
-              Shadow(color: Color(0xFFEA4335), offset: Offset(0.6, 0.6)),
-              Shadow(color: Color(0xFF34A853), offset: Offset(-0.6, 0.6)),
-              Shadow(color: Color(0xFFFBBC05), offset: Offset(0.6, -0.6)),
-            ],
-          ),
-        ),
-      ),
+      filterQuality: FilterQuality.high,
     );
   }
 }

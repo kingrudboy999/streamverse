@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../auth/firebase_auth_service.dart';
 import '../library.dart';
 import '../theme.dart';
 
@@ -16,6 +17,18 @@ class AdminScreen extends StatefulWidget {
 
 class _AdminScreenState extends State<AdminScreen> {
   final _service = LibraryService();
+  final _fb = FirebaseAuthService();
+
+  Future<void> _googleSignIn() async {
+    setState(() { _busy = true; _message = null; });
+    try {
+      await _fb.signInWithGoogle();
+    } catch (e) {
+      _message = e.toString();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   // auth
   final _email = TextEditingController();
@@ -220,11 +233,15 @@ class _AdminScreenState extends State<AdminScreen> {
         backgroundColor: kBackground,
         title: const Text('My Library — Admin'),
         actions: [
-          if (_service.isSignedIn)
+          if (_service.isSignedIn || _fb.currentUser != null)
             IconButton(
               tooltip: 'Sign out',
               icon: const Icon(Icons.logout),
-              onPressed: () async { await _service.signOut(); setState(() {}); },
+              onPressed: () async {
+                await _service.signOut();
+                await _fb.signOut();
+                if (mounted) setState(() {});
+              },
             ),
         ],
       ),
@@ -242,9 +259,27 @@ class _AdminScreenState extends State<AdminScreen> {
         const SizedBox(height: 8),
         const Text('Owner sign-in', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        const Text('Sign in (or create your account once) to upload.',
+        const Text('Content uploads use an email owner account. '
+            'You can also continue with Google.',
             style: TextStyle(color: kMuted, fontSize: 13)),
         const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: _busy ? null : _googleSignIn,
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF1F1F1F),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          icon: Image.asset('assets/images/google_g.png', width: 20, height: 20),
+          label: const Text('Continue with Google', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        const SizedBox(height: 16),
+        Row(children: const [
+          Expanded(child: Divider(color: kSurfaceAlt)),
+          Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('or', style: TextStyle(color: kMuted))),
+          Expanded(child: Divider(color: kSurfaceAlt)),
+        ]),
+        const SizedBox(height: 16),
         _field(_email, 'Email', keyboard: TextInputType.emailAddress),
         const SizedBox(height: 12),
         _field(_password, 'Password (min 6 chars)', obscure: true),
