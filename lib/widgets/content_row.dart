@@ -11,6 +11,7 @@ class ContentRow extends StatefulWidget {
   final String query;
   final String sort;
   final ArchiveService service;
+  final VoidCallback? onSeeAll;
 
   const ContentRow({
     super.key,
@@ -18,6 +19,7 @@ class ContentRow extends StatefulWidget {
     required this.query,
     required this.service,
     this.sort = 'downloads desc',
+    this.onSeeAll,
   });
 
   @override
@@ -49,14 +51,25 @@ class _ContentRowState extends State<ContentRow> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-              child: Text(
-                widget.title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  if (widget.onSeeAll != null)
+                    TextButton(
+                      onPressed: widget.onSeeAll,
+                      child: const Text('All ›', style: TextStyle(color: kMuted, fontWeight: FontWeight.w600)),
+                    ),
+                ],
               ),
             ),
             SizedBox(

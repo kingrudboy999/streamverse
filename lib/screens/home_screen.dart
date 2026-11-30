@@ -25,6 +25,7 @@ import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
 import 'anime_hub_screen.dart';
+import 'categories_screen.dart';
 import 'downloads_screen.dart';
 import 'endless_movies_screen.dart';
 import 'for_you_screen.dart';
@@ -35,131 +36,320 @@ import 'notifications_screen.dart';
 import 'player_screen.dart';
 import 'search_screen.dart';
 
-/// Landing screen: a current-movies hero + rows (Apple feeds) on top, then the
-/// free, downloadable public-domain library below.
+/// MovieBox-style landing screen: sticky search bar, scrollable filter tabs that
+/// swap the feed, a hero carousel, visual category cards, and dense poster rows
+/// (each with an "All ›" link) — all backed by the existing data feeds.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
+  static const _tabs = ['For You', 'Movies', 'Anime', 'TV', 'Kids'];
+
   @override
   Widget build(BuildContext context) {
-    final archive = ArchiveService();
-    final library = LibraryService();
-    final wiki = WikimediaService();
-    final itunes = ItunesService();
-    final jikan = JikanService();
-    final cine = CinemetaService();
-    final tv = TvmazeService();
-    return Scaffold(
-      extendBodyBehindAppBar: false,
-      endDrawer: const _HomeMenuDrawer(),
-      appBar: AppBar(
-        title: Row(
-          children: const [
-            Icon(Icons.play_circle_fill, color: kAccent, size: 26),
-            SizedBox(width: 8),
-            Text(
-              'StreamVerse',
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 20,
-                letterSpacing: 0.3,
+    return DefaultTabController(
+      length: _tabs.length,
+      child: Scaffold(
+        backgroundColor: kBackground,
+        endDrawer: const _HomeMenuDrawer(),
+        body: NestedScrollView(
+          headerSliverBuilder: (ctx, _) => [
+            SliverAppBar(
+              pinned: true,
+              floating: true,
+              snap: true,
+              backgroundColor: kBackground,
+              elevation: 0,
+              titleSpacing: 12,
+              title: const _SearchField(),
+              actions: [
+                Builder(
+                  builder: (c) => IconButton(
+                    tooltip: 'Menu',
+                    icon: const Icon(Icons.menu, size: 26),
+                    onPressed: () => Scaffold.of(c).openEndDrawer(),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              bottom: const TabBar(
+                isScrollable: true,
+                indicatorColor: kAccent,
+                indicatorWeight: 3,
+                labelColor: Colors.white,
+                unselectedLabelColor: kMuted,
+                labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                tabs: [
+                  Tab(text: 'For You'),
+                  Tab(text: 'Movies'),
+                  Tab(text: 'Anime'),
+                  Tab(text: 'TV'),
+                  Tab(text: 'Kids'),
+                ],
               ),
             ),
           ],
-        ),
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.black54, Colors.transparent],
-            ),
+          body: const TabBarView(
+            children: [
+              _ForYouFeed(),
+              _MoviesFeed(),
+              _AnimeFeed(),
+              _TvFeed(),
+              _KidsFeed(),
+            ],
           ),
         ),
-        actions: [
-          Builder(
-            builder: (ctx) => IconButton(
-              tooltip: 'Menu',
-              icon: const Icon(Icons.menu, size: 26),
-              onPressed: () => Scaffold.of(ctx).openEndDrawer(),
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          const HeroCarousel(),
-          const SizedBox(height: 8),
-          // Auto-scrolling category strip — tap to see that category's movies.
-          const CategoryShelf(),
-          const _ContinueRow(),
-          const _WatchlistRow(),
-          // Your own uploads lead the feed.
-          const _CustomCatalogRow(),
-          // New & trending (current releases) mixed with the free full-movie
-          // library — an endless home of movies.
-          CurrentRow(title: 'New & Trending Movies', genre: null, service: itunes),
-          CineRow(title: 'Popular Movies', loader: () => cine.top('movie')),
-          const _FreeMoviesRow(),
-          AnimeRow(title: 'Trending Anime', loader: jikan.top),
-          ContentRow(title: 'Popular Full Movies',
-              query: 'collection:(feature_films) AND mediatype:(movies)',
-              sort: 'downloads desc', service: archive),
-          CurrentRow(title: 'Action & Adventure', genre: 4401, service: itunes),
-          ContentRow(title: 'Cartoons & Animation',
-              query: 'collection:(animationandcartoons) AND mediatype:(movies)',
-              sort: 'downloads desc', service: archive),
-          CurrentRow(title: 'Comedy', genre: 4404, service: itunes),
-          CineRow(title: 'Popular Series', loader: () => cine.top('series')),
-          TvShowRow(title: 'Top Rated Shows', loader: tv.topRated),
-          CurrentRow(title: 'Drama', genre: 4406, service: itunes),
-          ContentRow(title: 'Sci-Fi & Horror',
-              query: 'collection:(SciFi_Horror) AND mediatype:(movies)',
-              sort: 'downloads desc', service: archive),
-          CurrentRow(title: 'Sci-Fi & Fantasy', genre: 4413, service: itunes),
-          AnimeRow(title: 'Anime This Season', loader: jikan.seasonNow),
-          CurrentRow(title: 'Horror & Thriller', genre: 4408, service: itunes),
-          ContentRow(title: 'Action & Martial Arts',
-              query: '(kung fu OR martial arts OR action) AND collection:(feature_films) AND mediatype:(movies)',
-              sort: 'downloads desc', service: archive),
-          LibraryRow(service: library),
-          ContentRow(title: 'Classic TV',
-              query: 'collection:(classic_tv) AND mediatype:(movies)',
-              sort: 'downloads desc', service: archive),
-          TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
-          ContentRow(title: 'Film Noir',
-              query: 'collection:(Film_Noir) AND mediatype:(movies)',
-              sort: 'downloads desc', service: archive),
-          ContentRow(title: 'Westerns',
-              query: '(western) AND collection:(feature_films) AND mediatype:(movies)',
-              sort: 'downloads desc', service: archive),
-          ContentRow(title: 'Silent Era',
-              query: 'collection:(silent_films) AND mediatype:(movies)',
-              sort: 'downloads desc', service: archive),
-          WikiRow(title: 'Hidden Gems', query: 'feature film', service: wiki),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                    backgroundColor: kSurfaceAlt, padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const EndlessMoviesScreen()),
-                ),
-                icon: const Icon(Icons.all_inclusive),
-                label: const Text('Browse all movies'),
-              ),
-            ),
-          ),
-          const _Footer(),
-        ],
       ),
     );
   }
 }
+
+/// Tappable search field in the app bar → opens the full search screen.
+class _SearchField extends StatelessWidget {
+  const _SearchField();
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const SearchScreen())),
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: kSurface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: kSurfaceAlt),
+        ),
+        child: Row(children: const [
+          Icon(Icons.search, color: kMuted, size: 20),
+          SizedBox(width: 8),
+          Text('Search movies, anime, TV…', style: TextStyle(color: kMuted, fontSize: 14)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Horizontal image-backed category cards (MovieBox style).
+class _CategoryCards extends StatelessWidget {
+  const _CategoryCards();
+
+  @override
+  Widget build(BuildContext context) {
+    final cats = <_Cat>[
+      _Cat('All', [Color(0xFFE50914), Color(0xFFB00710)], () => const EndlessMoviesScreen()),
+      _Cat('Trending', [Color(0xFFFF5252), Color(0xFF7A1FA2)], () => const EndlessMoviesScreen()),
+      _Cat('Movies', [Color(0xFF1565C0), Color(0xFF0B3C7A)], () => const EndlessMoviesScreen()),
+      _Cat('Anime', [Color(0xFF8E24AA), Color(0xFF4A148C)], () => const AnimeHubScreen()),
+      _Cat('Genres', [Color(0xFF00897B), Color(0xFF004D40)], () => const CategoriesScreen()),
+      _Cat('Latest', [Color(0xFFEF6C00), Color(0xFF8A3B00)], () => const EndlessMoviesScreen()),
+    ];
+    return SizedBox(
+      height: 84,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: cats.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, i) {
+          final c = cats[i];
+          return GestureDetector(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => c.screen())),
+            child: Container(
+              width: 128,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                gradient: LinearGradient(
+                    colors: c.colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+              ),
+              alignment: Alignment.bottomLeft,
+              padding: const EdgeInsets.all(12),
+              child: Text(c.label,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Cat {
+  final String label;
+  final List<Color> colors;
+  final Widget Function() screen;
+  _Cat(this.label, this.colors, this.screen);
+}
+
+void _openAll(BuildContext context) => Navigator.of(context)
+    .push(MaterialPageRoute(builder: (_) => const EndlessMoviesScreen()));
+
+class _ForYouFeed extends StatelessWidget {
+  const _ForYouFeed();
+  @override
+  Widget build(BuildContext context) {
+    final archive = ArchiveService();
+    final itunes = ItunesService();
+    final jikan = JikanService();
+    final cine = CinemetaService();
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 20),
+      children: [
+        const HeroCarousel(),
+        const SizedBox(height: 10),
+        const _CategoryCards(),
+        const SizedBox(height: 6),
+        const _ContinueRow(),
+        const _WatchlistRow(),
+        const _CustomCatalogRow(),
+        CurrentRow(title: 'New & Trending Movies', genre: null, service: itunes),
+        CineRow(title: 'Popular Movies', loader: () => cine.top('movie')),
+        const _FreeMoviesRow(),
+        AnimeRow(title: 'Trending Anime', loader: jikan.top),
+        ContentRow(title: 'Popular Full Movies',
+            query: 'collection:(feature_films) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive, onSeeAll: () => _openAll(context)),
+        CurrentRow(title: 'Action & Adventure', genre: 4401, service: itunes),
+        const _Footer(),
+      ],
+    );
+  }
+}
+
+class _MoviesFeed extends StatelessWidget {
+  const _MoviesFeed();
+  @override
+  Widget build(BuildContext context) {
+    final archive = ArchiveService();
+    final itunes = ItunesService();
+    final cine = CinemetaService();
+    final library = LibraryService();
+    final wiki = WikimediaService();
+    void all() => _openAll(context);
+    return ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 20),
+      children: [
+        CurrentRow(title: 'New & Trending Movies', genre: null, service: itunes),
+        CineRow(title: 'Popular Movies', loader: () => cine.top('movie')),
+        ContentRow(title: 'Popular Full Movies',
+            query: 'collection:(feature_films) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive, onSeeAll: all),
+        CurrentRow(title: 'Action & Adventure', genre: 4401, service: itunes),
+        CurrentRow(title: 'Comedy', genre: 4404, service: itunes),
+        CurrentRow(title: 'Drama', genre: 4406, service: itunes),
+        ContentRow(title: 'Sci-Fi & Horror',
+            query: 'collection:(SciFi_Horror) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive, onSeeAll: all),
+        CurrentRow(title: 'Sci-Fi & Fantasy', genre: 4413, service: itunes),
+        CurrentRow(title: 'Horror & Thriller', genre: 4408, service: itunes),
+        ContentRow(title: 'Action & Martial Arts',
+            query: '(kung fu OR martial arts OR action) AND collection:(feature_films) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive, onSeeAll: all),
+        LibraryRow(service: library),
+        ContentRow(title: 'Film Noir',
+            query: 'collection:(Film_Noir) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive, onSeeAll: all),
+        ContentRow(title: 'Westerns',
+            query: '(western) AND collection:(feature_films) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive, onSeeAll: all),
+        ContentRow(title: 'Silent Era',
+            query: 'collection:(silent_films) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive, onSeeAll: all),
+        WikiRow(title: 'Hidden Gems', query: 'feature film', service: wiki),
+        _seeAllButton(context),
+      ],
+    );
+  }
+}
+
+class _AnimeFeed extends StatelessWidget {
+  const _AnimeFeed();
+  @override
+  Widget build(BuildContext context) {
+    final jikan = JikanService();
+    final archive = ArchiveService();
+    return ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 20),
+      children: [
+        AnimeRow(title: 'Trending Anime', loader: jikan.top),
+        AnimeRow(title: 'Anime This Season', loader: jikan.seasonNow),
+        ContentRow(title: 'Cartoons & Animation',
+            query: 'collection:(animationandcartoons) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                  backgroundColor: kAccent, padding: const EdgeInsets.symmetric(vertical: 14)),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const AnimeHubScreen())),
+              icon: const Icon(Icons.animation),
+              label: const Text('Open Anime Hub'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TvFeed extends StatelessWidget {
+  const _TvFeed();
+  @override
+  Widget build(BuildContext context) {
+    final cine = CinemetaService();
+    final tv = TvmazeService();
+    final archive = ArchiveService();
+    return ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 20),
+      children: [
+        CineRow(title: 'Popular Series', loader: () => cine.top('series')),
+        TvShowRow(title: 'Top Rated Shows', loader: tv.topRated),
+        TvShowRow(title: 'On TV Today', loader: () => tv.schedule()),
+        ContentRow(title: 'Classic TV',
+            query: 'collection:(classic_tv) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive),
+      ],
+    );
+  }
+}
+
+class _KidsFeed extends StatelessWidget {
+  const _KidsFeed();
+  @override
+  Widget build(BuildContext context) {
+    final archive = ArchiveService();
+    return ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 20),
+      children: [
+        ContentRow(title: 'Cartoons & Animation',
+            query: 'collection:(animationandcartoons) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive),
+        ContentRow(title: 'Classic Cartoons',
+            query: 'collection:(classic_cartoons) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive),
+        ContentRow(title: 'Family & Animation Movies',
+            query: '(family OR animation) AND collection:(feature_films) AND mediatype:(movies)',
+            sort: 'downloads desc', service: archive),
+      ],
+    );
+  }
+}
+
+Widget _seeAllButton(BuildContext context) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+              backgroundColor: kSurfaceAlt, padding: const EdgeInsets.symmetric(vertical: 14)),
+          onPressed: () => _openAll(context),
+          icon: const Icon(Icons.all_inclusive),
+          label: const Text('Browse all movies'),
+        ),
+      ),
+    );
 
 
 class _ContinueRow extends StatefulWidget {
