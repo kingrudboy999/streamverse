@@ -9,3 +9,14 @@
 ///   { "id", "title", "category", "year", "posterUrl", "mp4Url", "description" }
 const String kCustomCatalogUrl =
     String.fromEnvironment('CUSTOM_CATALOG_URL', defaultValue: '');
+
+/// Production origin that hosts our serverless API proxies (api/*.js).
+///
+/// The AnimeDoc API key lives only inside the `/api/animedoc` serverless
+/// function (never in client code), so on native Android — where there is no
+/// same-origin — we must call the deployed proxy at this origin. On web we use
+/// the same origin we're served from.
+const String kApiOrigin = String.fromEnvironment(
+  'API_ORIGIN',
+  defaultValue: 'https://streamverse-pied-phi.vercel.app',
+);

@@ -24,6 +24,7 @@ import '../widgets/tv_widgets.dart';
 import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
+import 'anime_hub_screen.dart';
 import 'downloads_screen.dart';
 import 'endless_movies_screen.dart';
 import 'for_you_screen.dart';
@@ -570,6 +571,7 @@ class _HomeMenuDrawerState extends State<_HomeMenuDrawer> {
             const Divider(color: kSurfaceAlt, height: 1),
             _item(Icons.search, 'Search', const SearchScreen()),
             _item(Icons.grid_view_outlined, 'All Movies', const EndlessMoviesScreen()),
+            _item(Icons.animation, 'Anime', const AnimeHubScreen()),
             _item(Icons.auto_awesome_outlined, 'For You', const ForYouScreen()),
             _item(Icons.notifications_none, 'Notifications', const NotificationsScreen(),
                 badge: _unread),
