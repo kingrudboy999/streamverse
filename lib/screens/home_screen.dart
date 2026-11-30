@@ -25,6 +25,7 @@ import '../widgets/wiki_widgets.dart';
 import '../wikimedia.dart';
 import 'admin_screen.dart';
 import 'downloads_screen.dart';
+import 'endless_movies_screen.dart';
 import 'for_you_screen.dart';
 import 'free_movie_detail_screen.dart';
 import 'free_movies_screen.dart';
@@ -80,6 +81,13 @@ class HomeScreen extends StatelessWidget {
             icon: const Icon(Icons.search, size: 26),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const SearchScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'All Movies',
+            icon: const Icon(Icons.grid_view_outlined, size: 22),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const EndlessMoviesScreen()),
             ),
           ),
           IconButton(
@@ -173,6 +181,21 @@ class HomeScreen extends StatelessWidget {
               query: 'collection:(silent_films) AND mediatype:(movies)',
               sort: 'downloads desc', service: archive),
           WikiRow(title: 'Hidden Gems', query: 'feature film', service: wiki),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: kSurfaceAlt, padding: const EdgeInsets.symmetric(vertical: 14)),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const EndlessMoviesScreen()),
+                ),
+                icon: const Icon(Icons.all_inclusive),
+                label: const Text('Browse all movies'),
+              ),
+            ),
+          ),
           const _Footer(),
         ],
       ),
