@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data_saver.dart';
@@ -8,6 +10,13 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Native Firebase (Android) — reads google-services.json. Web uses the
+  // Firebase JS SDK directly (web/firebase-auth.js), so it is skipped here.
+  if (!kIsWeb) {
+    try {
+      await Firebase.initializeApp();
+    } catch (_) {}
+  }
   try {
     await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
   } catch (_) {
