@@ -19,7 +19,7 @@
   // Cloud Messaging -> Web configuration -> "Key pair"). Public by design —
   // safe in client code. Left blank until provided; blank => push reports
   // "not configured" instead of silently failing.
-  var VAPID_KEY = '';
+  var VAPID_KEY = 'BFMar2TU2VzGpbcnV7EoJJ8CfLYRh5yVq0KHPwys74pumf3y0pHTvuWoOnHdtl0VaG_K1TrTgRUWob0kuWfgjkM';
 
   function available() {
     return !!(
