@@ -148,12 +148,13 @@ class AnimeDocService {
     return AnimePlayback(sources: sources, subtitles: subs);
   }
 
-  /// On web, route AnimeDoc CDN media through our same-origin /api/vid proxy so
-  /// the browser can play it (the signed CDN URLs are blocked by CORS). On
-  /// native the player fetches the URL directly (no CORS).
+  /// Play the signed CDN URL directly. The CDN already sends
+  /// `Access-Control-Allow-Origin: *`, and it rate-limits datacenter IPs, so
+  /// proxying through our server is counterproductive — the browser (on a normal
+  /// connection) plays it directly. On web we additionally keep only H.264
+  /// (browsers can't decode HEVC); native plays any codec via ExoPlayer.
   String _playUrl(String url) {
-    if (!kIsWeb) return url;
-    return Uri.base.resolve('/api/vid').replace(queryParameters: {'u': url}).toString();
+    return url;
   }
 
   AnimeTitle? _bestMatch(List<AnimeTitle> results, String title, int? year) {
